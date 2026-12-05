@@ -1,0 +1,120 @@
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+USE SCHEMA BREACHWATCH.MARTS;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE EVAL_SET_Q AS
+SELECT q_id, question, expected_ticker, check_pattern,
+       AI_EMBED('snowflake-arctic-embed-m',
+                'Represent this sentence for searching relevant passages: ' || question) AS q_embedding
+FROM EVAL_SET;
++----------------------------------------+
+| status                                 |
+|----------------------------------------|
+| Table EVAL_SET_Q successfully created. |
++----------------------------------------+
+SELECT (SELECT COUNT(*) FROM EVAL_SET)   AS eval_set_questions,
+       (SELECT COUNT(*) FROM EVAL_SET_Q) AS eval_set_q_questions;
++-------------------------------------------+
+| EVAL_SET_QUESTIONS | EVAL_SET_Q_QUESTIONS |
+|--------------------+----------------------|
+| 9                  | 9                    |
++-------------------------------------------+
+DELETE FROM EVAL_RESULTS
+WHERE version IN ('BEFORE + query instruction', 'AFTER v2 + query instruction');
++------------------------+
+| number of rows deleted |
+|------------------------|
+| 0                      |
++------------------------+
+INSERT INTO EVAL_RESULTS (version, q_id, ticker, chunk_text, score, rnk, is_boilerplate)
+SELECT version, q_id, ticker, chunk_text, score, rnk, is_boilerplate
+FROM (
+  SELECT 'BEFORE + query instruction' AS version, q.q_id, c.ticker, c.chunk_text,
+         VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding) AS score,
+         ROW_NUMBER() OVER (PARTITION BY q.q_id
+                            ORDER BY VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding) DESC) AS rnk,
+         c.chunk_text ILIKE ANY ('%forward-looking statement%', '%safe harbor%',
+                                 '%private securities litigation reform act%') AS is_boilerplate
+  FROM EVAL_SET_Q q CROSS JOIN FILING_CHUNKS c
+  QUALIFY rnk <= 5
+  UNION ALL
+  SELECT 'AFTER v2 + query instruction', q.q_id, c.ticker, c.chunk_text,
+         VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding),
+         ROW_NUMBER() OVER (PARTITION BY q.q_id
+                            ORDER BY VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding) DESC),
+         c.chunk_text ILIKE ANY ('%forward-looking statement%', '%safe harbor%',
+                                 '%private securities litigation reform act%')
+  FROM EVAL_SET_Q q CROSS JOIN FILING_CHUNKS_V2 c
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY q.q_id
+                             ORDER BY VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding) DESC) <= 5
+);
++-------------------------+
+| number of rows inserted |
+|-------------------------|
+| 90                      |
++-------------------------+
+WITH per_q AS (
+  SELECT r.version, r.q_id,
+         MAX(IFF(r.ticker = s.expected_ticker, 1, 0))           AS hit,
+         MAX(IFF(r.ticker = s.expected_ticker, 1.0 / r.rnk, 0)) AS rr,
+         AVG(IFF(r.ticker = s.expected_ticker, 1, 0))           AS prec,
+         AVG(IFF(r.is_boilerplate, 1, 0))                       AS boiler
+  FROM EVAL_RESULTS r
+  JOIN EVAL_SET s ON s.q_id = r.q_id
+  GROUP BY r.version, r.q_id
+)
+SELECT version,
+       COUNT(*)                 AS questions,
+       ROUND(AVG(hit)    * 100) AS hit_rate_top5_pct,
+       ROUND(AVG(rr), 2)        AS mrr,
+       ROUND(AVG(prec)   * 100) AS precision_top5_pct,
+       ROUND(AVG(boiler) * 100) AS boilerplate_top5_pct
+FROM per_q
+GROUP BY version
+ORDER BY CASE version
+           WHEN 'BEFORE: fixed-size'           THEN 1
+           WHEN 'BEFORE + query instruction'   THEN 2
+           WHEN 'AFTER: structure-based'       THEN 3
+           WHEN 'AFTER v2: model-labelled'     THEN 4
+           WHEN 'AFTER v2 + query instruction' THEN 5
+         END;
++-----------------------------------------------------------------------------------------------------------------+
+| VERSION                      | QUESTIONS | HIT_RATE_TOP5_PCT | MRR  | PRECISION_TOP5_PCT | BOILERPLATE_TOP5_PCT |
+|------------------------------+-----------+-------------------+------+--------------------+----------------------|
+| BEFORE: fixed-size           | 9         | 33                | 0.16 | 7                  | 62                   |
+| BEFORE + query instruction   | 9         | 89                | 0.89 | 38                 | 31                   |
+| AFTER: structure-based       | 9         | 22                | 0.14 | 7                  | 0                    |
+| AFTER v2: model-labelled     | 9         | 44                | 0.11 | 9                  | 0                    |
+| AFTER v2 + query instruction | 9         | 100               | 0.89 | 31                 | 0                    |
++-----------------------------------------------------------------------------------------------------------------+
+SELECT s.q_id, s.expected_ticker, s.question,
+       MIN(IFF(r.version = 'BEFORE: fixed-size'           AND r.ticker = s.expected_ticker, r.rnk, NULL)) AS before_rank,
+       MIN(IFF(r.version = 'BEFORE + query instruction'   AND r.ticker = s.expected_ticker, r.rnk, NULL)) AS before_q_rank,
+       MIN(IFF(r.version = 'AFTER: structure-based'       AND r.ticker = s.expected_ticker, r.rnk, NULL)) AS v1_rank,
+       MIN(IFF(r.version = 'AFTER v2: model-labelled'     AND r.ticker = s.expected_ticker, r.rnk, NULL)) AS v2_rank,
+       MIN(IFF(r.version = 'AFTER v2 + query instruction' AND r.ticker = s.expected_ticker, r.rnk, NULL)) AS v2_q_rank
+FROM EVAL_SET s
+LEFT JOIN EVAL_RESULTS r ON r.q_id = s.q_id
+GROUP BY s.q_id, s.expected_ticker, s.question
+ORDER BY s.q_id;
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Q_ID | EXPECTED_TICKER | QUESTION                                                                       | BEFORE_RANK | BEFORE_Q_RANK | V1_RANK | V2_RANK | V2_Q_RANK |
+|------+-----------------+--------------------------------------------------------------------------------+-------------+---------------+---------+---------+-----------|
+| 1    | MSFT            | An attacker got into the email accounts of the company's top executives        | 5           | 1             | None    | 4       | 1         |
+| 2    | HPE             | A state-sponsored hacker accessed the company's cloud email system             | None        | 1             | None    | None    | 1         |
+| 3    | UNH             | Hackers attacked a subsidiary that processes healthcare payments and claims    | 5           | 1             | 1       | 5       | 1         |
+| 5    | WYTC            | The company had to cancel a planned event because of the attack                | 1           | 1             | None    | None    | 1         |
+| 6    | SAH             | An outage at a software provider used by car dealerships affected the business | None        | 1             | None    | None    | 1         |
+| 7    | VFC             | Encrypted systems hurt the company's ability to fulfill customer orders        | None        | 1             | None    | None    | 2         |
+| 8    | BDN             | Ransomware encrypted some internal systems and files were taken                | None        | 1             | None    | 4       | 2         |
+| 9    | FAF             | Systems for title insurance and settlement services were taken offline         | None        | 1             | 4       | None    | 1         |
+| 10   | NUE             | Production at some of the company's facilities was temporarily halted          | None        | None          | None    | 4       | 1         |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------+

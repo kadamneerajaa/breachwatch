@@ -9,7 +9,7 @@
 -- =====================================================================
 
 USE ROLE ACCOUNTADMIN;
-USE WAREHOUSE BREACHWATCH_WH;
+USE WAREHOUSE COMPUTE_WH;
 
 -- ---------------------------------------------------------------------
 -- 1. Database and layers

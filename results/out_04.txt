@@ -1,0 +1,360 @@
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.DW;
++---------------------------------+
+| status                          |
+|---------------------------------|
+| Schema DW successfully created. |
++---------------------------------+
+USE SCHEMA BREACHWATCH.DW;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE DIM_DATE AS
+WITH days AS (
+  SELECT DATEADD('day', ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1, '2023-01-01'::DATE) AS calendar_date
+  FROM TABLE(GENERATOR(ROWCOUNT => 1461))          
+),
+holidays AS (
+  SELECT column1::DATE AS holiday_date, column2::STRING AS holiday_name
+  FROM VALUES
+    ('2023-01-02','New Year''s Day (observed)'), ('2023-01-16','Martin Luther King Jr. Day'),
+    ('2023-02-20','Washington''s Birthday'),     ('2023-05-29','Memorial Day'),
+    ('2023-06-19','Juneteenth'),                 ('2023-07-04','Independence Day'),
+    ('2023-09-04','Labor Day'),                  ('2023-10-09','Columbus Day'),
+    ('2023-11-10','Veterans Day (observed)'),    ('2023-11-23','Thanksgiving Day'),
+    ('2023-12-25','Christmas Day'),
+    ('2024-01-01','New Year''s Day'),            ('2024-01-15','Martin Luther King Jr. Day'),
+    ('2024-02-19','Washington''s Birthday'),     ('2024-05-27','Memorial Day'),
+    ('2024-06-19','Juneteenth'),                 ('2024-07-04','Independence Day'),
+    ('2024-09-02','Labor Day'),                  ('2024-10-14','Columbus Day'),
+    ('2024-11-11','Veterans Day'),               ('2024-11-28','Thanksgiving Day'),
+    ('2024-12-25','Christmas Day'),
+    ('2025-01-01','New Year''s Day'),            ('2025-01-20','Martin Luther King Jr. Day'),
+    ('2025-02-17','Washington''s Birthday'),     ('2025-05-26','Memorial Day'),
+    ('2025-06-19','Juneteenth'),                 ('2025-07-04','Independence Day'),
+    ('2025-09-01','Labor Day'),                  ('2025-10-13','Columbus Day'),
+    ('2025-11-11','Veterans Day'),               ('2025-11-27','Thanksgiving Day'),
+    ('2025-12-25','Christmas Day'),
+    ('2026-01-01','New Year''s Day'),            ('2026-01-19','Martin Luther King Jr. Day'),
+    ('2026-02-16','Washington''s Birthday'),     ('2026-05-25','Memorial Day'),
+    ('2026-06-19','Juneteenth'),                 ('2026-07-03','Independence Day (observed)'),
+    ('2026-09-07','Labor Day'),                  ('2026-10-12','Columbus Day'),
+    ('2026-11-11','Veterans Day'),               ('2026-11-26','Thanksgiving Day'),
+    ('2026-12-25','Christmas Day')
+)
+SELECT
+  TO_NUMBER(TO_CHAR(d.calendar_date, 'YYYYMMDD'))           AS date_key,
+  d.calendar_date,
+  YEAR(d.calendar_date)                                     AS year,
+  QUARTER(d.calendar_date)                                  AS quarter,
+  MONTH(d.calendar_date)                                    AS month,
+  MONTHNAME(d.calendar_date)                                AS month_name,
+  DAY(d.calendar_date)                                      AS day_of_month,
+  DAYNAME(d.calendar_date)                                  AS day_name,
+  DAYOFWEEKISO(d.calendar_date) >= 6                        AS is_weekend,
+  h.holiday_name IS NOT NULL                                AS is_federal_holiday,
+  h.holiday_name,
+  (DAYOFWEEKISO(d.calendar_date) <= 5 AND h.holiday_name IS NULL) AS is_business_day
+FROM days d
+LEFT JOIN holidays h ON h.holiday_date = d.calendar_date
+UNION ALL
+SELECT -1, NULL, NULL, NULL, NULL, 'Unknown', NULL, 'Unknown', NULL, NULL, NULL, NULL;
++--------------------------------------+
+| status                               |
+|--------------------------------------|
+| Table DIM_DATE successfully created. |
++--------------------------------------+
+CREATE OR REPLACE TABLE DIM_COMPANY AS
+SELECT
+  ROW_NUMBER() OVER (ORDER BY ticker) AS company_key,
+  cik, ticker, company_name
+FROM (
+  SELECT record:cik::NUMBER                    AS cik,
+         ANY_VALUE(record:ticker::STRING)       AS ticker,
+         ANY_VALUE(record:company_name::STRING) AS company_name
+  FROM BREACHWATCH.RAW.FILINGS_METADATA
+  GROUP BY record:cik::NUMBER
+);
++-----------------------------------------+
+| status                                  |
+|-----------------------------------------|
+| Table DIM_COMPANY successfully created. |
++-----------------------------------------+
+CREATE OR REPLACE TABLE DIM_FORM_TYPE AS
+SELECT column1::NUMBER AS form_type_key, column2::STRING AS form_type,
+       column3::STRING AS form_description, column4::STRING AS filing_role
+FROM VALUES
+  (1, '8-K',   'Current report: first disclosure of the incident', 'Original'),
+  (2, '8-K/A', 'Amendment: update to an earlier 8-K',                'Amendment');
++-------------------------------------------+
+| status                                    |
+|-------------------------------------------|
+| Table DIM_FORM_TYPE successfully created. |
++-------------------------------------------+
+CREATE OR REPLACE TABLE DIM_DISCLOSURE_PROFILE AS
+SELECT
+  ROW_NUMBER() OVER (ORDER BY s.date_source, t.timeliness_status) AS disclosure_profile_key,
+  s.date_source,
+  s.date_source = 'Stated in filing'                             AS materiality_date_stated,
+  t.timeliness_status
+FROM (SELECT column1::STRING AS date_source FROM VALUES ('Stated in filing'), ('Fallback: report date')) s
+CROSS JOIN (SELECT column1::STRING AS timeliness_status
+            FROM VALUES ('On time'), ('Late'), ('Check: date after filing'), ('Original 8-K not in data')) t;
++----------------------------------------------------+
+| status                                             |
+|----------------------------------------------------|
+| Table DIM_DISCLOSURE_PROFILE successfully created. |
++----------------------------------------------------+
+CREATE OR REPLACE TABLE FCT_CYBER_INCIDENT AS
+WITH filings AS (
+  SELECT f.accession_number, f.form_type, f.filing_date, f.report_date,
+         m.record:cik::NUMBER AS cik,
+         TRY_PARSE_JSON(REGEXP_SUBSTR(e.llm_raw, '\\{.*\\}', 1, 1, 's')) AS j
+  FROM BREACHWATCH.MARTS.FILINGS f
+  JOIN BREACHWATCH.RAW.FILINGS_METADATA m
+    ON m.record:accession_number::STRING = f.accession_number
+  JOIN BREACHWATCH.MARTS.INCIDENT_DATE_EXTRACTIONS e
+    ON e.accession_number = f.accession_number
+),
+incidents AS (
+  SELECT cik, report_date,
+         MIN(filing_date)                                   AS first_filing_date,
+         MAX(filing_date)                                   AS last_filing_date,
+         COUNT(*)                                           AS filing_count,
+         COUNT_IF(form_type = '8-K/A')                      AS amendment_count,
+         MAX(IFF(form_type = '8-K', accession_number, NULL)) AS original_accession_number
+  FROM filings
+  GROUP BY cik, report_date
+),
+lead_filing AS (   
+  SELECT cik, report_date,
+         TRY_TO_DATE(j:discovery_date::STRING)   AS discovery_date,
+         TRY_TO_DATE(j:materiality_date::STRING) AS materiality_date,
+         j:evidence::STRING                      AS evidence
+  FROM filings
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY cik, report_date
+                             ORDER BY IFF(form_type = '8-K', 0, 1), filing_date) = 1
+),
+base AS (
+  SELECT i.*, l.discovery_date, l.materiality_date, l.evidence,
+         COALESCE(l.materiality_date, i.report_date) AS clock_start,
+         IFF(l.materiality_date IS NOT NULL, 'Stated in filing', 'Fallback: report date') AS date_source
+  FROM incidents i
+  JOIN lead_filing l ON l.cik = i.cik AND EQUAL_NULL(l.report_date, i.report_date)
+),
+measured AS (      
+  SELECT b.cik, b.report_date,
+         COUNT_IF(dd.is_business_day) AS business_days
+  FROM base b
+  LEFT JOIN DIM_DATE dd
+    ON dd.calendar_date >  b.clock_start
+   AND dd.calendar_date <= b.first_filing_date
+  GROUP BY b.cik, b.report_date
+),
+final AS (
+  SELECT b.*,
+         IFF(b.clock_start > b.first_filing_date, NULL, m.business_days) AS business_days_to_file,
+         CASE
+           WHEN b.original_accession_number IS NULL THEN 'Original 8-K not in data'
+           WHEN b.clock_start > b.first_filing_date THEN 'Check: date after filing'
+           WHEN m.business_days <= 4                THEN 'On time'
+           ELSE 'Late'
+         END AS timeliness_status
+  FROM base b
+  JOIN measured m ON m.cik = b.cik AND EQUAL_NULL(m.report_date, b.report_date)
+)
+SELECT
+  ROW_NUMBER() OVER (ORDER BY f.first_filing_date, f.cik)                AS incident_key,
+  c.company_key,
+  COALESCE(TO_NUMBER(TO_CHAR(f.discovery_date,    'YYYYMMDD')), -1)      AS discovery_date_key,
+  COALESCE(TO_NUMBER(TO_CHAR(f.materiality_date,  'YYYYMMDD')), -1)      AS materiality_date_key,
+  COALESCE(TO_NUMBER(TO_CHAR(f.report_date,       'YYYYMMDD')), -1)      AS report_date_key,
+  TO_NUMBER(TO_CHAR(f.first_filing_date, 'YYYYMMDD'))                    AS first_filing_date_key,
+  TO_NUMBER(TO_CHAR(f.last_filing_date,  'YYYYMMDD'))                    AS last_filing_date_key,
+  p.disclosure_profile_key,
+  f.original_accession_number,                                
+  f.filing_count,
+  f.amendment_count,
+  f.business_days_to_file,
+  DATEDIFF('day', f.discovery_date, f.first_filing_date)                 AS days_discovery_to_filing,
+  DATEDIFF('day', f.first_filing_date, f.last_filing_date)               AS days_first_to_last_filing,
+  IFF(f.materiality_date IS NOT NULL, 1, 0)                              AS materiality_date_stated_flag,
+  f.evidence                                                             AS materiality_evidence
+FROM final f
+JOIN DIM_COMPANY c            ON c.cik = f.cik
+JOIN DIM_DISCLOSURE_PROFILE p ON p.date_source = f.date_source
+                             AND p.timeliness_status = f.timeliness_status;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| Table FCT_CYBER_INCIDENT successfully created. |
++------------------------------------------------+
+CREATE OR REPLACE TABLE FCT_FILING AS
+WITH chunk_counts AS (
+  SELECT accession_number, COUNT(*) AS chunk_count
+  FROM BREACHWATCH.MARTS.FILING_CHUNKS
+  GROUP BY accession_number
+)
+SELECT
+  f.accession_number,                                         
+  c.company_key,
+  ft.form_type_key,
+  TO_NUMBER(TO_CHAR(f.filing_date, 'YYYYMMDD'))                         AS filing_date_key,
+  COALESCE(TO_NUMBER(TO_CHAR(f.report_date, 'YYYYMMDD')), -1)           AS report_date_key,
+  i.incident_key,
+  1                                                                      AS filing_count,
+  LENGTH(f.section_text)                                                 AS item_105_chars,
+  COALESCE(cc.chunk_count, 0)                                            AS chunk_count
+FROM BREACHWATCH.MARTS.FILINGS f
+JOIN BREACHWATCH.RAW.FILINGS_METADATA m ON m.record:accession_number::STRING = f.accession_number
+JOIN DIM_COMPANY c    ON c.cik = m.record:cik::NUMBER
+JOIN DIM_FORM_TYPE ft ON ft.form_type = f.form_type
+LEFT JOIN chunk_counts cc ON cc.accession_number = f.accession_number
+LEFT JOIN FCT_CYBER_INCIDENT i
+       ON i.company_key = c.company_key
+      AND i.report_date_key = COALESCE(TO_NUMBER(TO_CHAR(f.report_date, 'YYYYMMDD')), -1);
++----------------------------------------+
+| status                                 |
+|----------------------------------------|
+| Table FCT_FILING successfully created. |
++----------------------------------------+
+SELECT 'DIM_DATE' AS table_name, COUNT(*) AS row_count FROM DIM_DATE
+UNION ALL SELECT 'DIM_COMPANY', COUNT(*) FROM DIM_COMPANY
+UNION ALL SELECT 'DIM_FORM_TYPE', COUNT(*) FROM DIM_FORM_TYPE
+UNION ALL SELECT 'DIM_DISCLOSURE_PROFILE', COUNT(*) FROM DIM_DISCLOSURE_PROFILE
+UNION ALL SELECT 'FCT_CYBER_INCIDENT', COUNT(*) FROM FCT_CYBER_INCIDENT
+UNION ALL SELECT 'FCT_FILING', COUNT(*) FROM FCT_FILING;
++------------------------------------+
+| TABLE_NAME             | ROW_COUNT |
+|------------------------+-----------|
+| DIM_DATE               | 1462      |
+| DIM_COMPANY            | 20        |
+| DIM_FORM_TYPE          | 2         |
+| DIM_DISCLOSURE_PROFILE | 8         |
+| FCT_CYBER_INCIDENT     | 20        |
+| FCT_FILING             | 44        |
++------------------------------------+
+SELECT COUNT(*) AS filings_without_incident FROM FCT_FILING WHERE incident_key IS NULL;
++--------------------------+
+| FILINGS_WITHOUT_INCIDENT |
+|--------------------------|
+| 0                        |
++--------------------------+
+SELECT c.ticker, c.company_name,
+       disc.calendar_date AS discovered,
+       mat.calendar_date  AS materiality_decided,
+       rep.calendar_date  AS report_date,
+       fst.calendar_date  AS first_filed,
+       f.amendment_count,
+       f.business_days_to_file,
+       f.days_discovery_to_filing,
+       p.date_source,
+       p.timeliness_status
+FROM FCT_CYBER_INCIDENT f
+JOIN DIM_COMPANY c            ON c.company_key = f.company_key
+JOIN DIM_DATE disc            ON disc.date_key = f.discovery_date_key
+JOIN DIM_DATE mat             ON mat.date_key  = f.materiality_date_key
+JOIN DIM_DATE rep             ON rep.date_key  = f.report_date_key
+JOIN DIM_DATE fst             ON fst.date_key  = f.first_filing_date_key
+JOIN DIM_DISCLOSURE_PROFILE p ON p.disclosure_profile_key = f.disclosure_profile_key
+ORDER BY f.days_discovery_to_filing DESC NULLS LAST;
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| TICKER | COMPANY_NAME                     | DISCOVERED | MATERIALITY_DECIDED | REPORT_DATE | FIRST_FILED | AMENDMENT_COUNT | BUSINESS_DAYS_TO_FILE | DAYS_DISCOVERY_TO_FILING | DATE_SOURCE           | TIMELINESS_STATUS        |
+|--------+----------------------------------+------------+---------------------+-------------+-------------+-----------------+-----------------------+--------------------------+-----------------------+--------------------------|
+| HPE    | Hewlett Packard Enterprise Co    | 2023-12-12 | None                | 2024-01-19  | 2024-01-24  | 0               | 3                     | 43                       | Fallback: report date | On time                  |
+| SYK    | STRYKER CORP                     | 2026-03-11 | None                | 2026-03-11  | 2026-04-09  | 1               | 21                    | 29                       | Fallback: report date | Original 8-K not in data |
+| CPNG   | Coupang, Inc.                    | 2025-11-18 | None                | 2025-12-15  | 2025-12-16  | 1               | 1                     | 28                       | Fallback: report date | On time                  |
+| SAH    | SONIC AUTOMOTIVE INC             | 2024-06-19 | None                | 2024-07-05  | 2024-07-05  | 1               | 0                     | 16                       | Fallback: report date | On time                  |
+| LEE    | LEE ENTERPRISES, Inc             | 2025-02-03 | None                | 2025-02-12  | 2025-02-18  | 1               | 3                     | 15                       | Fallback: report date | On time                  |
+| PRU    | PRUDENTIAL FINANCIAL INC         | 2024-02-05 | None                | 2024-02-12  | 2024-02-13  | 1               | 1                     | 8                        | Fallback: report date | On time                  |
+| MSFT   | MICROSOFT CORP                   | 2024-01-12 | None                | 2024-01-17  | 2024-01-19  | 1               | 2                     | 7                        | Fallback: report date | On time                  |
+| WST    | WEST PHARMACEUTICAL SERVICES INC | 2026-05-04 | 2026-05-07          | 2026-05-07  | 2026-05-11  | 1               | 2                     | 7                        | Stated in filing      | On time                  |
+| COR    | Cencora, Inc.                    | 2024-02-21 | None                | 2024-02-21  | 2024-02-27  | 1               | 4                     | 6                        | Fallback: report date | On time                  |
+| BDN    | BRANDYWINE REALTY TRUST          | 2024-05-01 | None                | 2024-05-01  | 2024-05-07  | 1               | 4                     | 6                        | Fallback: report date | On time                  |
+| RVRF   | River Financial Corp             | 2026-06-19 | None                | 2026-06-19  | 2026-06-25  | 4               | 4                     | 6                        | Fallback: report date | On time                  |
+| VFC    | V F CORP                         | 2023-12-13 | None                | 2023-12-15  | 2023-12-18  | 1               | 1                     | 5                        | Fallback: report date | On time                  |
+| BSET   | BASSETT FURNITURE INDUSTRIES INC | 2024-07-10 | None                | 2024-07-15  | 2024-07-15  | 1               | 0                     | 5                        | Fallback: report date | On time                  |
+| KTCC   | KEY TRONIC CORP                  | 2024-05-06 | None                | 2024-05-06  | 2024-05-10  | 2               | 4                     | 4                        | Fallback: report date | On time                  |
+| WYTC   | WYTEC INTERNATIONAL INC          | 2025-08-25 | None                | 2025-08-25  | 2025-08-29  | 1               | 4                     | 4                        | Fallback: report date | On time                  |
+| SSB    | SouthState Bank Corp             | 2024-02-06 | None                | 2024-02-06  | 2024-02-09  | 1               | 3                     | 3                        | Fallback: report date | On time                  |
+| HZO    | MARINEMAX INC                    | 2024-03-10 | None                | 2024-03-10  | 2024-03-12  | 1               | 2                     | 2                        | Fallback: report date | On time                  |
+| UNH    | UNITEDHEALTH GROUP INC           | 2024-02-21 | None                | 2024-02-21  | 2024-02-22  | 2               | 1                     | 1                        | Fallback: report date | On time                  |
+| FAF    | First American Financial Corp    | None       | None                | 2023-12-20  | 2023-12-22  | 2               | 2                     | None                     | Fallback: report date | On time                  |
+| NUE    | NUCOR CORP                       | None       | None                | 2025-05-13  | 2025-05-14  | 1               | 1                     | None                     | Fallback: report date | On time                  |
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+SELECT p.date_source, p.timeliness_status, COUNT(*) AS incidents
+FROM FCT_CYBER_INCIDENT f
+JOIN DIM_DISCLOSURE_PROFILE p ON p.disclosure_profile_key = f.disclosure_profile_key
+GROUP BY p.date_source, p.timeliness_status
+ORDER BY incidents DESC;
++--------------------------------------------------------------+
+| DATE_SOURCE           | TIMELINESS_STATUS        | INCIDENTS |
+|-----------------------+--------------------------+-----------|
+| Fallback: report date | On time                  | 18        |
+| Stated in filing      | On time                  | 1         |
+| Fallback: report date | Original 8-K not in data | 1         |
++--------------------------------------------------------------+
+SELECT d.year, d.quarter, ft.form_type, SUM(f.filing_count) AS filings
+FROM FCT_FILING f
+JOIN DIM_DATE d       ON d.date_key = f.filing_date_key
+JOIN DIM_FORM_TYPE ft ON ft.form_type_key = f.form_type_key
+GROUP BY d.year, d.quarter, ft.form_type
+ORDER BY d.year, d.quarter, ft.form_type;
++--------------------------------------+
+| YEAR | QUARTER | FORM_TYPE | FILINGS |
+|------+---------+-----------+---------|
+| 2023 | 4       | 8-K       | 2       |
+| 2023 | 4       | 8-K/A     | 1       |
+| 2024 | 1       | 8-K       | 7       |
+| 2024 | 1       | 8-K/A     | 6       |
+| 2024 | 2       | 8-K       | 2       |
+| 2024 | 2       | 8-K/A     | 4       |
+| 2024 | 3       | 8-K       | 2       |
+| 2024 | 3       | 8-K/A     | 4       |
+| 2025 | 1       | 8-K       | 1       |
+| 2025 | 1       | 8-K/A     | 1       |
+| 2025 | 2       | 8-K       | 1       |
+| 2025 | 2       | 8-K/A     | 1       |
+| 2025 | 3       | 8-K       | 1       |
+| 2025 | 4       | 8-K       | 1       |
+| 2025 | 4       | 8-K/A     | 1       |
+| 2026 | 1       | 8-K/A     | 1       |
+| 2026 | 2       | 8-K       | 2       |
+| 2026 | 2       | 8-K/A     | 2       |
+| 2026 | 3       | 8-K/A     | 4       |
++--------------------------------------+
+SELECT c.ticker, f.filing_count, f.amendment_count, f.days_first_to_last_filing
+FROM FCT_CYBER_INCIDENT f
+JOIN DIM_COMPANY c ON c.company_key = f.company_key
+ORDER BY f.amendment_count DESC, f.days_first_to_last_filing DESC;
++---------------------------------------------------------------------+
+| TICKER | FILING_COUNT | AMENDMENT_COUNT | DAYS_FIRST_TO_LAST_FILING |
+|--------+--------------+-----------------+---------------------------|
+| RVRF   | 5            | 4               | 35                        |
+| KTCC   | 3            | 2               | 88                        |
+| UNH    | 3            | 2               | 62                        |
+| FAF    | 3            | 2               | 21                        |
+| WYTC   | 2            | 1               | 158                       |
+| COR    | 2            | 1               | 155                       |
+| MSFT   | 2            | 1               | 49                        |
+| SSB    | 2            | 1               | 49                        |
+| NUE    | 2            | 1               | 37                        |
+| SAH    | 2            | 1               | 31                        |
+| VFC    | 2            | 1               | 31                        |
+| BSET   | 2            | 1               | 22                        |
+| BDN    | 2            | 1               | 21                        |
+| HZO    | 2            | 1               | 20                        |
+| LEE    | 2            | 1               | 16                        |
+| CPNG   | 2            | 1               | 13                        |
+| WST    | 2            | 1               | 9                         |
+| PRU    | 2            | 1               | 8                         |
+| SYK    | 1            | 1               | 0                         |
+| HPE    | 1            | 0               | 0                         |
++---------------------------------------------------------------------+

@@ -1,0 +1,203 @@
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+USE SCHEMA BREACHWATCH.MARTS;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE FILING_ELEMENTS_LLM AS
+SELECT t.*,
+       AI_COMPLETE('llama3.3-70b', CONCAT(
+         'You label parts of an SEC Form 8-K cybersecurity incident report. ',
+         'Reply with exactly one word and nothing else. ',
+         'HEADING = a section heading or title. ',
+         'LEGAL = legal boilerplate, such as a forward-looking statements disclaimer or safe harbor notice. ',
+         'BODY = text that states facts about the company or the incident. ',
+         'Text: ', LEFT(t.element_text, 600))) AS llm_raw
+FROM FILING_ELEMENTS_TYPED t;
++-------------------------------------------------+
+| status                                          |
+|-------------------------------------------------|
+| Table FILING_ELEMENTS_LLM successfully created. |
++-------------------------------------------------+
+CREATE OR REPLACE TABLE FILING_ELEMENTS_LABELED AS
+SELECT accession_number, element_index, element_text, chars,
+       element_type AS rule_label,
+       COALESCE(REGEXP_SUBSTR(UPPER(llm_raw), 'HEADING|LEGAL|BODY'),
+                CASE element_type WHEN 'TITLE' THEN 'HEADING'
+                                  WHEN 'BOILERPLATE' THEN 'LEGAL'
+                                  ELSE 'BODY' END) AS llm_label
+FROM FILING_ELEMENTS_LLM;
++-----------------------------------------------------+
+| status                                              |
+|-----------------------------------------------------|
+| Table FILING_ELEMENTS_LABELED successfully created. |
++-----------------------------------------------------+
+SELECT llm_label, rule_label, COUNT(*) AS parts
+FROM FILING_ELEMENTS_LABELED
+GROUP BY llm_label, rule_label
+ORDER BY llm_label, parts DESC;
++---------------------------------+
+| LLM_LABEL | RULE_LABEL  | PARTS |
+|-----------+-------------+-------|
+| BODY      | NARRATIVE   | 149   |
+| BODY      | TITLE       | 1     |
+| HEADING   | NARRATIVE   | 44    |
+| HEADING   | TITLE       | 27    |
+| LEGAL     | BOILERPLATE | 75    |
+| LEGAL     | NARRATIVE   | 13    |
+| LEGAL     | TITLE       | 6     |
++---------------------------------+
+CREATE OR REPLACE TABLE FILING_CHUNKS_V2 AS
+WITH lab AS (
+  SELECT l.*, f.ticker, f.company_name, f.form_type, f.filing_date
+  FROM FILING_ELEMENTS_LABELED l
+  JOIN FILINGS f ON f.accession_number = l.accession_number
+),
+ctx AS (
+  SELECT lab.*,
+         LAST_VALUE(IFF(llm_label = 'HEADING', element_text, NULL)) IGNORE NULLS
+           OVER (PARTITION BY accession_number ORDER BY element_index
+                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS section_title
+  FROM lab
+)
+SELECT accession_number, ticker, company_name, form_type, filing_date,
+       ROW_NUMBER() OVER (PARTITION BY accession_number ORDER BY element_index) - 1 AS chunk_index,
+       section_title,
+       COALESCE(section_title || ': ', '') || element_text AS chunk_text,
+       AI_EMBED('snowflake-arctic-embed-m',
+                                       COALESCE(section_title || ': ', '') || element_text) AS embedding
+FROM ctx
+WHERE llm_label = 'BODY'
+  AND chars >= 40;
++----------------------------------------------+
+| status                                       |
+|----------------------------------------------|
+| Table FILING_CHUNKS_V2 successfully created. |
++----------------------------------------------+
+SELECT COUNT(DISTINCT accession_number) AS filings, COUNT(*) AS pieces,
+       COUNT_IF(section_title IS NOT NULL) AS pieces_with_heading
+FROM FILING_CHUNKS_V2;
++----------------------------------------+
+| FILINGS | PIECES | PIECES_WITH_HEADING |
+|---------+--------+---------------------|
+| 44      | 149    | 147                 |
++----------------------------------------+
+ALTER TABLE EVAL_RESULTS ALTER COLUMN version SET DATA TYPE VARCHAR(100);
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+DELETE FROM EVAL_RESULTS WHERE version = 'AFTER v2: model-labelled';
++------------------------+
+| number of rows deleted |
+|------------------------|
+| 0                      |
++------------------------+
+INSERT INTO EVAL_RESULTS (version, q_id, ticker, chunk_text, score, rnk, is_boilerplate)
+SELECT 'AFTER v2: model-labelled', q_id, ticker, chunk_text, score, rnk, is_boilerplate
+FROM (
+  SELECT q.q_id, c.ticker, c.chunk_text,
+         VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding) AS score,
+         ROW_NUMBER() OVER (PARTITION BY q.q_id
+                            ORDER BY VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding) DESC) AS rnk,
+         c.chunk_text ILIKE ANY ('%forward-looking statement%', '%safe harbor%',
+                                 '%private securities litigation reform act%') AS is_boilerplate
+  FROM EVAL_SET q CROSS JOIN FILING_CHUNKS_V2 c
+  QUALIFY rnk <= 5
+);
++-------------------------+
+| number of rows inserted |
+|-------------------------|
+| 45                      |
++-------------------------+
+WITH per_q AS (
+  SELECT r.version, r.q_id,
+         MAX(IFF(r.ticker = s.expected_ticker, 1, 0))           AS hit,
+         MAX(IFF(r.ticker = s.expected_ticker, 1.0 / r.rnk, 0)) AS rr,
+         AVG(IFF(r.ticker = s.expected_ticker, 1, 0))           AS prec,
+         AVG(IFF(r.is_boilerplate, 1, 0))                       AS boiler
+  FROM EVAL_RESULTS r
+  JOIN EVAL_SET s ON s.q_id = r.q_id
+  GROUP BY r.version, r.q_id
+)
+SELECT version,
+       COUNT(*)                 AS questions,
+       ROUND(AVG(hit)    * 100) AS hit_rate_top5_pct,
+       ROUND(AVG(rr), 2)        AS mrr,
+       ROUND(AVG(prec)   * 100) AS precision_top5_pct,
+       ROUND(AVG(boiler) * 100) AS boilerplate_top5_pct
+FROM per_q
+GROUP BY version
+ORDER BY version DESC;
++-------------------------------------------------------------------------------------------------------------+
+| VERSION                  | QUESTIONS | HIT_RATE_TOP5_PCT | MRR  | PRECISION_TOP5_PCT | BOILERPLATE_TOP5_PCT |
+|--------------------------+-----------+-------------------+------+--------------------+----------------------|
+| BEFORE: fixed-size       | 9         | 33                | 0.16 | 7                  | 62                   |
+| AFTER: structure-based   | 9         | 22                | 0.14 | 7                  | 0                    |
+| AFTER v2: model-labelled | 9         | 44                | 0.11 | 9                  | 0                    |
++-------------------------------------------------------------------------------------------------------------+
+SELECT 'BEFORE: fixed-size' AS version, COUNT(*) AS pieces,
+       ROUND(AVG(LENGTH(chunk_text))) AS avg_chars, SUM(LENGTH(chunk_text)) AS total_chars_embedded
+FROM FILING_CHUNKS
+UNION ALL
+SELECT 'AFTER: structure-based', COUNT(*), ROUND(AVG(LENGTH(chunk_text))), SUM(LENGTH(chunk_text))
+FROM FILING_CHUNKS_STRUCTURED
+UNION ALL
+SELECT 'AFTER v2: model-labelled', COUNT(*), ROUND(AVG(LENGTH(chunk_text))), SUM(LENGTH(chunk_text))
+FROM FILING_CHUNKS_V2;
++----------------------------------------------------------------------+
+| VERSION                  | PIECES | AVG_CHARS | TOTAL_CHARS_EMBEDDED |
+|--------------------------+--------+-----------+----------------------|
+| BEFORE: fixed-size       | 153    | 1044      | 159740               |
+| AFTER: structure-based   | 79     | 1002      | 79190                |
+| AFTER v2: model-labelled | 149    | 530       | 78999                |
++----------------------------------------------------------------------+
+SELECT s.q_id, s.expected_ticker, s.question,
+       MIN(IFF(r.version = 'BEFORE: fixed-size'       AND r.ticker = s.expected_ticker, r.rnk, NULL)) AS before_rank,
+       MIN(IFF(r.version = 'AFTER: structure-based'   AND r.ticker = s.expected_ticker, r.rnk, NULL)) AS v1_rank,
+       MIN(IFF(r.version = 'AFTER v2: model-labelled' AND r.ticker = s.expected_ticker, r.rnk, NULL)) AS v2_rank
+FROM EVAL_SET s
+LEFT JOIN EVAL_RESULTS r ON r.q_id = s.q_id
+GROUP BY s.q_id, s.expected_ticker, s.question
+ORDER BY s.q_id;
++-------------------------------------------------------------------------------------------------------------------------------------------+
+| Q_ID | EXPECTED_TICKER | QUESTION                                                                       | BEFORE_RANK | V1_RANK | V2_RANK |
+|------+-----------------+--------------------------------------------------------------------------------+-------------+---------+---------|
+| 1    | MSFT            | An attacker got into the email accounts of the company's top executives        | 5           | None    | 4       |
+| 2    | HPE             | A state-sponsored hacker accessed the company's cloud email system             | None        | None    | None    |
+| 3    | UNH             | Hackers attacked a subsidiary that processes healthcare payments and claims    | 5           | 1       | 5       |
+| 5    | WYTC            | The company had to cancel a planned event because of the attack                | 1           | None    | None    |
+| 6    | SAH             | An outage at a software provider used by car dealerships affected the business | None        | None    | None    |
+| 7    | VFC             | Encrypted systems hurt the company's ability to fulfill customer orders        | None        | None    | None    |
+| 8    | BDN             | Ransomware encrypted some internal systems and files were taken                | None        | None    | 4       |
+| 9    | FAF             | Systems for title insurance and settlement services were taken offline         | None        | 4       | None    |
+| 10   | NUE             | Production at some of the company's facilities was temporarily halted          | None        | None    | 4       |
++-------------------------------------------------------------------------------------------------------------------------------------------+
+SET question = 'ransomware attack disrupted operations';
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SELECT company_name, section_title, LEFT(chunk_text, 250) AS passage,
+       VECTOR_COSINE_SIMILARITY(embedding,
+         AI_EMBED('snowflake-arctic-embed-m', $question)) AS score
+FROM FILING_CHUNKS_V2
+ORDER BY score DESC
+LIMIT 5;
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COMPANY_NAME            | SECTION_TITLE                     | PASSAGE                                                                                                                                                                                                                                                    | SCORE              |
+|-------------------------+-----------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------|
+| NUCOR CORP              | Material Cybersecurity Incidents. | Material Cybersecurity Incidents.: Since the filing of the Original Form 8-K,                                                                                                                                                                              | 0.7580646050553171 |
+| STRYKER CORP            | Material Cybersecurity Incidents. | Material Cybersecurity Incidents.: As of the date of this Amendment, the Company is fully operational across its global manufacturing network and commercial, ordering and distribution systems have been restored.                                        | 0.7412498968467177 |
+| NUCOR CORP              | Material Cybersecurity Incidents. | Material Cybersecurity Incidents.: As the investigation of the incident is ongoing, the Company will continue to monitor the timing and materiality of the incident.                                                                                       | 0.7151334711988849 |
+| STRYKER CORP            | Material Cybersecurity Incidents. | Material Cybersecurity Incidents.: As previously disclosed in the Original Report and as further reported on two Item 7.01 Current Reports on Form 8-K,                                                                                                    | 0.7073556606385506 |
+| BRANDYWINE REALTY TRUST | Table of Contents                 | Table of Contents: assessment and remediation of the incident; the nature and scope of any claims, litigation or regulatory proceedings that may be brought against the Company or other affected parties as a result of the incident; the availability of | 0.7055579458675936 |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+

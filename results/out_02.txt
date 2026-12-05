@@ -1,0 +1,199 @@
+USE SCHEMA BREACHWATCH.RAW;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+TRUNCATE TABLE FILINGS_METADATA;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+TRUNCATE TABLE FILING_DOCUMENTS;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+COPY INTO FILINGS_METADATA (record, source_file)
+FROM (SELECT $1, METADATA$FILENAME FROM @EDGAR_STAGE/metadata/)
+FILE_FORMAT = (FORMAT_NAME = 'JSONL_FORMAT')
+FORCE = TRUE;
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| file                                        | status | rows_parsed | rows_loaded | error_limit | errors_seen | first_error | first_error_line | first_error_character | first_error_column_name |
+|---------------------------------------------+--------+-------------+-------------+-------------+-------------+-------------+------------------+-----------------------+-------------------------|
+| edgar_stage/metadata/filings_metadata.jsonl | LOADED | 44          | 44          | 1           | 0           | None        | None             | None                  | None                    |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+COPY INTO FILING_DOCUMENTS (accession_number, raw_html, source_file)
+FROM (
+  SELECT REGEXP_SUBSTR(METADATA$FILENAME, '[0-9]{10}-[0-9]{2}-[0-9]{6}'),
+         $1,
+         METADATA$FILENAME
+  FROM @EDGAR_STAGE/docs/
+)
+FILE_FORMAT = (FORMAT_NAME = 'WHOLE_FILE_TEXT')
+PATTERN = '.*\\.htm'
+FORCE = TRUE;
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| file                                           | status | rows_parsed | rows_loaded | error_limit | errors_seen | first_error | first_error_line | first_error_character | first_error_column_name |
+|------------------------------------------------+--------+-------------+-------------+-------------+-------------+-------------+------------------+-----------------------+-------------------------|
+| edgar_stage/docs/CPNG/0001834584-25-000202.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/BDN/0001193125-24-133132.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/FAF/0000950170-24-004247.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/FAF/0000950170-23-073848.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/RVRF/0001193125-26-282946.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/MSFT/0001193125-24-011295.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/RVRF/0001193125-26-300763.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/SSB/0001558370-24-004390.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/UNH/0000731766-24-000045.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/COR/0001104659-24-028288.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/COR/0001104659-24-084351.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/BDN/0001193125-24-147625.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/HPE/0001645590-24-000009.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/HZO/0000950170-24-038881.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/KTCC/0000719733-24-000015.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/LEE/0001628280-25-005855.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/LEE/0001628280-25-010944.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/MSFT/0001193125-24-062997.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/CPNG/0001834584-25-000196.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/SYK/0001193125-26-149607.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/PRU/0001193125-24-033753.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/WST/0000105770-26-000068.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/RVRF/0001193125-26-295704.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/HZO/0000950170-24-030041.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/SAH/0001043509-24-000060.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/SSB/0000950103-24-002017.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/NUE/0001193125-25-143135.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/VFC/0000950123-23-011228.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/RVRF/0001193125-26-325324.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/VFC/0001193125-24-010243.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/BSET/0001437749-24-024679.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/BSET/0001437749-24-022743.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/UNH/0000731766-24-000150.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/FAF/0000950170-23-072513.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/KTCC/0000719733-24-000035.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/WYTC/0001683168-25-006583.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/KTCC/0000719733-24-000047.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/PRU/0001193125-24-040749.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/NUE/0001193125-25-119311.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/RVRF/0001193125-26-307288.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/SAH/0001043509-24-000063.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/WST/0000105770-26-000077.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/UNH/0000731766-24-000085.htm  | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
+| edgar_stage/docs/WYTC/0001683168-26-000732.htm | LOADED | 1           | 1           | 1           | 0           | None        | None             | None                  | None                    |
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+SELECT
+  (SELECT COUNT(*) FROM FILINGS_METADATA) AS metadata_rows,
+  (SELECT COUNT(*) FROM FILING_DOCUMENTS) AS document_rows,
+  (SELECT COUNT(DISTINCT record:ticker::STRING) FROM FILINGS_METADATA) AS companies;
++-------------------------------------------+
+| METADATA_ROWS | DOCUMENT_ROWS | COMPANIES |
+|---------------+---------------+-----------|
+| 44            | 44            | 20        |
++-------------------------------------------+
+SELECT
+  record:ticker::STRING           AS ticker,
+  record:company_name::STRING     AS company,
+  record:form_type::STRING        AS form,
+  record:filing_date::DATE        AS filing_date,
+  record:report_date::DATE        AS report_date,
+  record:accession_number::STRING AS accession_number
+FROM FILINGS_METADATA
+ORDER BY ticker, filing_date;
++------------------------------------------------------------------------------------------------------+
+| TICKER | COMPANY                          | FORM  | FILING_DATE | REPORT_DATE | ACCESSION_NUMBER     |
+|--------+----------------------------------+-------+-------------+-------------+----------------------|
+| BDN    | BRANDYWINE REALTY TRUST          | 8-K   | 2024-05-07  | 2024-05-01  | 0001193125-24-133132 |
+| BDN    | BRANDYWINE REALTY TRUST          | 8-K/A | 2024-05-28  | 2024-05-01  | 0001193125-24-147625 |
+| BSET   | BASSETT FURNITURE INDUSTRIES INC | 8-K   | 2024-07-15  | 2024-07-15  | 0001437749-24-022743 |
+| BSET   | BASSETT FURNITURE INDUSTRIES INC | 8-K/A | 2024-08-06  | 2024-07-15  | 0001437749-24-024679 |
+| COR    | Cencora, Inc.                    | 8-K   | 2024-02-27  | 2024-02-21  | 0001104659-24-028288 |
+| COR    | Cencora, Inc.                    | 8-K/A | 2024-07-31  | 2024-02-21  | 0001104659-24-084351 |
+| CPNG   | Coupang, Inc.                    | 8-K   | 2025-12-16  | 2025-12-15  | 0001834584-25-000196 |
+| CPNG   | Coupang, Inc.                    | 8-K/A | 2025-12-29  | 2025-12-15  | 0001834584-25-000202 |
+| FAF    | First American Financial Corp    | 8-K   | 2023-12-22  | 2023-12-20  | 0000950170-23-072513 |
+| FAF    | First American Financial Corp    | 8-K/A | 2023-12-29  | 2023-12-20  | 0000950170-23-073848 |
+| FAF    | First American Financial Corp    | 8-K/A | 2024-01-12  | 2023-12-20  | 0000950170-24-004247 |
+| HPE    | Hewlett Packard Enterprise Co    | 8-K   | 2024-01-24  | 2024-01-19  | 0001645590-24-000009 |
+| HZO    | MARINEMAX INC                    | 8-K   | 2024-03-12  | 2024-03-10  | 0000950170-24-030041 |
+| HZO    | MARINEMAX INC                    | 8-K/A | 2024-04-01  | 2024-03-10  | 0000950170-24-038881 |
+| KTCC   | KEY TRONIC CORP                  | 8-K   | 2024-05-10  | 2024-05-06  | 0000719733-24-000015 |
+| KTCC   | KEY TRONIC CORP                  | 8-K/A | 2024-06-14  | 2024-05-06  | 0000719733-24-000035 |
+| KTCC   | KEY TRONIC CORP                  | 8-K/A | 2024-08-06  | 2024-05-06  | 0000719733-24-000047 |
+| LEE    | LEE ENTERPRISES, Inc             | 8-K   | 2025-02-18  | 2025-02-12  | 0001628280-25-005855 |
+| LEE    | LEE ENTERPRISES, Inc             | 8-K/A | 2025-03-06  | 2025-02-12  | 0001628280-25-010944 |
+| MSFT   | MICROSOFT CORP                   | 8-K   | 2024-01-19  | 2024-01-17  | 0001193125-24-011295 |
+| MSFT   | MICROSOFT CORP                   | 8-K/A | 2024-03-08  | 2024-01-17  | 0001193125-24-062997 |
+| NUE    | NUCOR CORP                       | 8-K   | 2025-05-14  | 2025-05-13  | 0001193125-25-119311 |
+| NUE    | NUCOR CORP                       | 8-K/A | 2025-06-20  | 2025-05-13  | 0001193125-25-143135 |
+| PRU    | PRUDENTIAL FINANCIAL INC         | 8-K   | 2024-02-13  | 2024-02-12  | 0001193125-24-033753 |
+| PRU    | PRUDENTIAL FINANCIAL INC         | 8-K/A | 2024-02-21  | 2024-02-12  | 0001193125-24-040749 |
+| RVRF   | River Financial Corp             | 8-K   | 2026-06-25  | 2026-06-19  | 0001193125-26-282946 |
+| RVRF   | River Financial Corp             | 8-K/A | 2026-07-06  | 2026-06-19  | 0001193125-26-295704 |
+| RVRF   | River Financial Corp             | 8-K/A | 2026-07-10  | 2026-06-19  | 0001193125-26-300763 |
+| RVRF   | River Financial Corp             | 8-K/A | 2026-07-17  | 2026-06-19  | 0001193125-26-307288 |
+| RVRF   | River Financial Corp             | 8-K/A | 2026-07-30  | 2026-06-19  | 0001193125-26-325324 |
+| SAH    | SONIC AUTOMOTIVE INC             | 8-K   | 2024-07-05  | 2024-07-05  | 0001043509-24-000060 |
+| SAH    | SONIC AUTOMOTIVE INC             | 8-K/A | 2024-08-05  | 2024-07-05  | 0001043509-24-000063 |
+| SSB    | SouthState Bank Corp             | 8-K   | 2024-02-09  | 2024-02-06  | 0000950103-24-002017 |
+| SSB    | SouthState Bank Corp             | 8-K/A | 2024-03-29  | 2024-02-06  | 0001558370-24-004390 |
+| SYK    | STRYKER CORP                     | 8-K/A | 2026-04-09  | 2026-03-11  | 0001193125-26-149607 |
+| UNH    | UNITEDHEALTH GROUP INC           | 8-K   | 2024-02-22  | 2024-02-21  | 0000731766-24-000045 |
+| UNH    | UNITEDHEALTH GROUP INC           | 8-K/A | 2024-03-08  | 2024-02-21  | 0000731766-24-000085 |
+| UNH    | UNITEDHEALTH GROUP INC           | 8-K/A | 2024-04-24  | 2024-02-21  | 0000731766-24-000150 |
+| VFC    | V F CORP                         | 8-K   | 2023-12-18  | 2023-12-15  | 0000950123-23-011228 |
+| VFC    | V F CORP                         | 8-K/A | 2024-01-18  | 2023-12-15  | 0001193125-24-010243 |
+| WST    | WEST PHARMACEUTICAL SERVICES INC | 8-K   | 2026-05-11  | 2026-05-07  | 0000105770-26-000068 |
+| WST    | WEST PHARMACEUTICAL SERVICES INC | 8-K/A | 2026-05-20  | 2026-05-07  | 0000105770-26-000077 |
+| WYTC   | WYTEC INTERNATIONAL INC          | 8-K   | 2025-08-29  | 2025-08-25  | 0001683168-25-006583 |
+| WYTC   | WYTEC INTERNATIONAL INC          | 8-K/A | 2026-02-03  | 2025-08-25  | 0001683168-26-000732 |
++------------------------------------------------------------------------------------------------------+
+WITH originals AS (
+  SELECT record:ticker::STRING        AS ticker,
+         record:company_name::STRING  AS company,
+         record:report_date::DATE     AS report_date,
+         record:filing_date::DATE     AS filing_date
+  FROM FILINGS_METADATA
+  WHERE record:form_type::STRING = '8-K'
+),
+counted AS (
+  SELECT ticker, company, report_date, filing_date,
+         COUNT_IF(DAYOFWEEKISO(DATEADD('day', g.value::INT, report_date)) <= 5) AS business_days
+  FROM originals,
+       LATERAL FLATTEN(input => ARRAY_GENERATE_RANGE(1, DATEDIFF('day', report_date, filing_date) + 1),
+                       OUTER => TRUE) g
+  GROUP BY ticker, company, report_date, filing_date
+)
+SELECT ticker, company, report_date, filing_date,
+       IFF(report_date IS NULL, NULL, business_days) AS business_days,
+       CASE
+         WHEN report_date IS NULL THEN 'No report date'
+         WHEN business_days <= 4  THEN 'Within 4 days'
+         ELSE 'Over 4 days'
+       END AS status
+FROM counted
+ORDER BY business_days DESC NULLS LAST, ticker;
++-------------------------------------------------------------------------------------------------------+
+| TICKER | COMPANY                          | REPORT_DATE | FILING_DATE | BUSINESS_DAYS | STATUS        |
+|--------+----------------------------------+-------------+-------------+---------------+---------------|
+| BDN    | BRANDYWINE REALTY TRUST          | 2024-05-01  | 2024-05-07  | 4             | Within 4 days |
+| COR    | Cencora, Inc.                    | 2024-02-21  | 2024-02-27  | 4             | Within 4 days |
+| KTCC   | KEY TRONIC CORP                  | 2024-05-06  | 2024-05-10  | 4             | Within 4 days |
+| LEE    | LEE ENTERPRISES, Inc             | 2025-02-12  | 2025-02-18  | 4             | Within 4 days |
+| RVRF   | River Financial Corp             | 2026-06-19  | 2026-06-25  | 4             | Within 4 days |
+| WYTC   | WYTEC INTERNATIONAL INC          | 2025-08-25  | 2025-08-29  | 4             | Within 4 days |
+| HPE    | Hewlett Packard Enterprise Co    | 2024-01-19  | 2024-01-24  | 3             | Within 4 days |
+| SSB    | SouthState Bank Corp             | 2024-02-06  | 2024-02-09  | 3             | Within 4 days |
+| FAF    | First American Financial Corp    | 2023-12-20  | 2023-12-22  | 2             | Within 4 days |
+| HZO    | MARINEMAX INC                    | 2024-03-10  | 2024-03-12  | 2             | Within 4 days |
+| MSFT   | MICROSOFT CORP                   | 2024-01-17  | 2024-01-19  | 2             | Within 4 days |
+| WST    | WEST PHARMACEUTICAL SERVICES INC | 2026-05-07  | 2026-05-11  | 2             | Within 4 days |
+| CPNG   | Coupang, Inc.                    | 2025-12-15  | 2025-12-16  | 1             | Within 4 days |
+| NUE    | NUCOR CORP                       | 2025-05-13  | 2025-05-14  | 1             | Within 4 days |
+| PRU    | PRUDENTIAL FINANCIAL INC         | 2024-02-12  | 2024-02-13  | 1             | Within 4 days |
+| UNH    | UNITEDHEALTH GROUP INC           | 2024-02-21  | 2024-02-22  | 1             | Within 4 days |
+| VFC    | V F CORP                         | 2023-12-15  | 2023-12-18  | 1             | Within 4 days |
+| BSET   | BASSETT FURNITURE INDUSTRIES INC | 2024-07-15  | 2024-07-15  | 0             | Within 4 days |
+| SAH    | SONIC AUTOMOTIVE INC             | 2024-07-05  | 2024-07-05  | 0             | Within 4 days |
++-------------------------------------------------------------------------------------------------------+

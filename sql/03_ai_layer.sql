@@ -70,7 +70,7 @@ SELECT
   f.accession_number, f.ticker, f.company_name, f.form_type, f.filing_date,
   c.index          AS chunk_index,
   c.value::STRING  AS chunk_text,
-  SNOWFLAKE.CORTEX.EMBED_TEXT_768('snowflake-arctic-embed-m', c.value::STRING) AS embedding
+  AI_EMBED('snowflake-arctic-embed-m', c.value::STRING) AS embedding
 FROM FILINGS f,
      LATERAL FLATTEN(input => SNOWFLAKE.CORTEX.SPLIT_TEXT_RECURSIVE_CHARACTER(
                                 f.section_text, 'none', 1200, 150)) c;
@@ -86,7 +86,7 @@ SELECT ticker, COUNT(*) AS chunks FROM FILING_CHUNKS GROUP BY ticker ORDER BY ch
 CREATE OR REPLACE TABLE INCIDENT_DATE_EXTRACTIONS AS
 SELECT
   accession_number, ticker, company_name, form_type, filing_date, report_date,
-  SNOWFLAKE.CORTEX.COMPLETE('llama3.3-70b', CONCAT(
+  AI_COMPLETE('llama3.3-70b', CONCAT(
     'You read SEC Form 8-K Item 1.05 cybersecurity incident disclosures. ',
     'Return ONLY a JSON object and no other text, with these keys: ',
     '"discovery_date": the date the company first detected or became aware of the incident, as YYYY-MM-DD; ',
@@ -161,7 +161,7 @@ SET question = 'ransomware attack disrupted operations';
 
 SELECT company_name, form_type, filing_date, LEFT(chunk_text, 300) AS passage,
        VECTOR_COSINE_SIMILARITY(embedding,
-         SNOWFLAKE.CORTEX.EMBED_TEXT_768('snowflake-arctic-embed-m', $question)) AS score
+         AI_EMBED('snowflake-arctic-embed-m', $question)) AS score
 FROM FILING_CHUNKS
 ORDER BY score DESC
 LIMIT 5;
@@ -175,12 +175,12 @@ SET question = 'Which companies said the incident disrupted their operations, an
 WITH top_chunks AS (
   SELECT company_name, accession_number, chunk_text,
          VECTOR_COSINE_SIMILARITY(embedding,
-           SNOWFLAKE.CORTEX.EMBED_TEXT_768('snowflake-arctic-embed-m', $question)) AS score
+           AI_EMBED('snowflake-arctic-embed-m', $question)) AS score
   FROM FILING_CHUNKS
   ORDER BY score DESC
   LIMIT 6
 )
-SELECT SNOWFLAKE.CORTEX.COMPLETE('llama3.3-70b', CONCAT(
+SELECT AI_COMPLETE('llama3.3-70b', CONCAT(
   'Answer the question using ONLY the SEC filing excerpts below. ',
   'Name the company for every fact. If the excerpts do not answer the question, say so.\n\n',
   'Question: ', $question, '\n\nExcerpts:\n',

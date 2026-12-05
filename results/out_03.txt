@@ -1,0 +1,298 @@
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+USE SCHEMA BREACHWATCH.MARTS;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE FILINGS AS
+WITH base AS (
+  SELECT
+    m.record:accession_number::STRING AS accession_number,
+    m.record:ticker::STRING           AS ticker,
+    m.record:company_name::STRING     AS company_name,
+    m.record:form_type::STRING        AS form_type,
+    m.record:filing_date::DATE        AS filing_date,
+    m.record:report_date::DATE        AS report_date,
+    m.record:source_url::STRING       AS source_url,
+    TRIM(REGEXP_REPLACE(
+           REGEXP_REPLACE(
+             REGEXP_REPLACE(d.raw_html, '<[^>]+>', ' '),
+           '&[#a-zA-Z0-9]+;', ' '),
+         '\\s+', ' ')) AS full_text
+  FROM BREACHWATCH.RAW.FILINGS_METADATA m
+  JOIN BREACHWATCH.RAW.FILING_DOCUMENTS d
+    ON d.accession_number = m.record:accession_number::STRING
+),
+pos AS (
+  SELECT *,
+         POSITION('item 1.05', LOWER(full_text))                    AS start_pos
+  FROM base
+),
+ends AS (
+  SELECT *,
+         IFF(start_pos > 0, POSITION('item 9.01', LOWER(full_text), start_pos + 9), 0) AS end_901,
+         IFF(start_pos > 0, POSITION('signature', LOWER(full_text), start_pos + 9), 0) AS end_sig
+  FROM pos
+)
+SELECT
+  accession_number, ticker, company_name, form_type, filing_date, report_date,
+  source_url, full_text,
+  start_pos > 0 AS item_105_found,
+  CASE
+    WHEN start_pos = 0 THEN LEFT(full_text, 15000)
+    WHEN end_901 > 0   THEN SUBSTR(full_text, start_pos, end_901 - start_pos)
+    WHEN end_sig > 0   THEN SUBSTR(full_text, start_pos, end_sig - start_pos)
+    ELSE SUBSTR(full_text, start_pos, 15000)
+  END AS section_text
+FROM ends;
++-------------------------------------+
+| status                              |
+|-------------------------------------|
+| Table FILINGS successfully created. |
++-------------------------------------+
+SELECT ticker, form_type, filing_date, item_105_found,
+       LENGTH(section_text) AS section_chars, LEFT(section_text, 200) AS preview
+FROM FILINGS ORDER BY ticker, filing_date;
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| TICKER | FORM_TYPE | FILING_DATE | ITEM_105_FOUND | SECTION_CHARS | PREVIEW                                                                                                                                                                                                  |
+|--------+-----------+-------------+----------------+---------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| BDN    | 8-K       | 2024-05-07  | True           | 5871          | Item 1.05 Material Cybersecurity Incidents. On May 1, 2024, Brandywine Realty Trust (the Company ) detected what was determined to be a cybersecurity incident, whereby a third party gained unauthorize |
+| BDN    | 8-K/A     | 2024-05-28  | True           | 5987          | Item 1.05 regarding the cybersecurity incident disclosed by the Company in Item 1.05 of the Original Report (the cybersecurity incident ). Except as expressly set forth herein, this Amendment does not |
+| BSET   | 8-K       | 2024-07-15  | True           | 4619          | Item 1.05 Material Cybersecurity Incidents. On July 10, 2024, Bassett Furniture Industries, Incorporated (the Company ) detected unauthorized occurrences on a portion of its information technology (IT |
+| BSET   | 8-K/A     | 2024-08-06  | True           | 4878          | Item 1.05 Material Cybersecurity Incidents. As disclosed in the Original Report, on July 10, 2024, Bassett detected unauthorized occurrences on a portion of its information technology (IT) systems. Up |
+| COR    | 8-K       | 2024-02-27  | True           | 2374          | Item 1.05 Material Cybersecurity Incidents. On February 21, 2024, Cencora, Inc. (the Company ), learned that data from its information systems had been exfiltrated, some of which may contain personal  |
+| COR    | 8-K/A     | 2024-07-31  | True           | 3655          | Item 1.05 Material Cybersecurity Incidents. In the Original Report the Company disclosed that it learned, on February 21, 2024, that data from its information systems had been exfiltrated, some of whi |
+| CPNG   | 8-K       | 2025-12-16  | True           | 4928          | Item 1.05. Material Cybersecurity Incidents. On November 18, 2025, Coupang Corp. ( Coupang Corp. ), a wholly-owned Korean subsidiary of Coupang, Inc. (Coupang Corp., together with Coupang, Inc. ( Coup |
+| CPNG   | 8-K/A     | 2025-12-29  | True           | 5628          | Item 1.05. Material Cybersecurity Incidents. On December 24, 2025 (PST) and December 28, 2025 (PST), Coupang Corp., a wholly-owned Korean subsidiary ( Coupang Corp. ) of Coupang, Inc. ( Coupang, Inc., |
+| FAF    | 8-K       | 2023-12-22  | True           | 2023          | Item 1.05 Material Cybersecurity Incidents. First American Financial Corporation (the Company ) recently identified unauthorized activity on certain of its information technology systems. Upon detecti |
+| FAF    | 8-K/A     | 2023-12-29  | True           | 1960          | Item 1.05 Material Cybersecurity Incidents. As disclosed in the Original Report, the Company recently identified unauthorized activity on certain of its information technology systems. Upon detection  |
+| FAF    | 8-K/A     | 2024-01-12  | True           | 3018          | Item 1.05 Material Cybersecurity Incidents. As disclosed in the Original Report, the Company identified unauthorized activity on certain of its information technology systems. Upon detection, the Comp |
+| HPE    | 8-K       | 2024-01-24  | True           | 3600          | Item 1.05 Material Cybersecurity Incidents On December 12, 2023, Hewlett Packard Enterprise Company (the Company, HPE, or we ) was notified that a suspected nation-state actor, believed to be the thre |
+| HZO    | 8-K       | 2024-03-12  | True           | 2388          | Item 1.05 Material Cybersecurity Incidents MarineMax, Inc. (the "Company") determined on March 10, 2024, that it experienced a cybersecurity incident, as defined in applicable Securities and Exchange  |
+| HZO    | 8-K/A     | 2024-04-01  | True           | 3171          | Item 1.05 Material Cybersecurity Incidents As disclosed in the Original Report, on March 10, 2024, we determined that the Company experienced a cybersecurity incident, as defined in applicable SEC rul |
+| KTCC   | 8-K       | 2024-05-10  | True           | 2005          | ITEM 1.05 MATERIAL CYBERSECURITY INCIDENTS On May 6, 2024, Key Tronic Corporation (the Company ) detected unauthorized third party access to portions of its information technology ( IT ) systems. Upon |
+| KTCC   | 8-K/A     | 2024-06-14  | True           | 2989          | ITEM 1.05 MATERIAL CYBERSECURITY INCIDENTS As disclosed in the Original Report, on May 6, 2024, the Company detected unauthorized third party access to portions of its information technology ( IT ) sy |
+| KTCC   | 8-K/A     | 2024-08-06  | True           | 3116          | ITEM 1.05 MATERIAL CYBERSECURITY INCIDENTS As previously disclosed in the Original Report, on May 6, 2024, the Company detected unauthorized third party access to portions of its information technolog |
+| LEE    | 8-K       | 2025-02-18  | True           | 2704          | Item 1.05 Material Cybersecurity Incident. On February 3, 2025, Lee Enterprises, Inc. ("Lee" or the "Company") experienced a systems outage caused by a cybersecurity attack. Upon discovery, Lee activa |
+| LEE    | 8-K/A     | 2025-03-06  | True           | 3951          | Item 1.05 of this Current Report on Form 8-K is incorporated by reference into this Item 1.01. Item 1.05. Material Cybersecurity Incidents. As previously disclosed in the Original Form 8-K, the Compan |
+| MSFT   | 8-K       | 2024-01-19  | True           | 2428          | Item 1.05. Material Cybersecurity Incidents On January 12, 2024, Microsoft (the Company or we ) detected that beginning in late November 2023, a nation-state associated threat actor had gained access  |
+| MSFT   | 8-K/A     | 2024-03-08  | True           | 3201          | Item 1.05. Material Cybersecurity Incidents As disclosed in the Original Filing, the Company detected that beginning in late November 2023, a nation-state threat actor had gained access to and exfiltr |
+| NUE    | 8-K       | 2025-05-14  | True           | 3554          | Item 1.05. Material Cybersecurity Incidents. Nucor Corporation (the Company ) recently identified a cybersecurity incident involving unauthorized third party access to certain information technology s |
+| NUE    | 8-K/A     | 2025-06-20  | True           | 5018          | Item 1.05 regarding the cybersecurity incident disclosed on the Original Form 8-K, and should be read in conjunction with the Original Form 8-K. Item 1.05. Material Cybersecurity Incidents. As disclos |
+| PRU    | 8-K       | 2024-02-13  | True           | 2343          | Item 1.05 Material Cybersecurity Incidents. On February 5, 2024, Prudential Financial, Inc. (the Company or we ) detected that, beginning February 4, 2024, a threat actor had gained unauthorized acces |
+| PRU    | 8-K/A     | 2024-02-21  | True           | 2647          | Item 1.05 Material Cybersecurity Incidents. As disclosed in the Original Report, on February 5, 2024, we detected that, beginning February 4, 2024, a threat actor had gained unauthorized access to cer |
+| RVRF   | 8-K       | 2026-06-25  | True           | 1280          | ITEM 1.05 Material Cybersecurity Incidents. On or about June 16, 2026, an unauthorized threat actor gained access to the network environment of River Financial Corporation, including River Bank Trust  |
+| RVRF   | 8-K/A     | 2026-07-06  | True           | 792           | ITEM 1.05 Material Cybersecurity Incidents. Since the date of the original filing, River s investigation has progressed. River has reason to believe that certain data was potentially impacted and is w |
+| RVRF   | 8-K/A     | 2026-07-10  | True           | 1157          | ITEM 1.05 Material Cybersecurity Incidents. Since the date of the original filing, River's investigation has progressed. River has determined that an unauthorized threat actor accessed portions of its |
+| RVRF   | 8-K/A     | 2026-07-17  | True           | 984           | ITEM 1.05 Material Cybersecurity Incidents. As set forth in its Form 8-K filed July 10, 2026, two class action lawsuits were filed relating to the unauthorized threat actor gaining access to the netwo |
+| RVRF   | 8-K/A     | 2026-07-30  | True           | 980           | ITEM 1.05 Material Cybersecurity Incidents. Since the date of the original filing, River's investigation has progressed. River has determined that an unauthorized threat actor accessed portions of its |
+| SAH    | 8-K       | 2024-07-05  | True           | 3589          | Item 1.05. Material Cybersecurity Incidents. As previously disclosed on its Current Report on Form 8-K filed on June 21, 2024, Sonic Automotive, Inc. (the Company ) has experienced disruptions since J |
+| SAH    | 8-K/A     | 2024-08-05  | True           | 3007          | Item 1.05 regarding the cybersecurity incident disclosed on the Original Form 8-K, and should be read in conjunction with the Original Form 8-K. Item 1.05. Material Cybersecurity Incidents. As previou |
+| SSB    | 8-K       | 2024-02-09  | True           | 9653          | Item 1.05. Material Cybersecurity Incidents. SouthState Bank, N.A., (the "Company") detected what was determined to be a cybersecurity incident on February 6, 2024. Upon detection, the Company initiat |
+| SSB    | 8-K/A     | 2024-03-29  | True           | 3385          | Item 1.05 Material Cybersecurity Incidents. As disclosed in the Original Report, on February 6, 2024, SouthState Bank, N.A. detected what was determined to be a cybersecurity incident. Upon detection, |
+| SYK    | 8-K/A     | 2026-04-09  | True           | 5201          | Item 1.05 Material Cybersecurity Incidents. As previously disclosed in the Original Report and as further reported on two Item 7.01 Current Reports on Form 8-K, furnished to the SEC on March 12, 2026, |
+| UNH    | 8-K       | 2024-02-22  | True           | 2558          | Item 1.05. Material Cybersecurity Incidents. On February 21, 2024, UnitedHealth Group (the Company ) identified a suspected nation-state associated cyber security threat actor had gained access to som |
+| UNH    | 8-K/A     | 2024-03-08  | True           | 1608          | Item 1.05. Material Cybersecurity Incidents. As an update to the Original Report, the Company identified that cybercrime threat actors had gained access to certain Change Healthcare information techno |
+| UNH    | 8-K/A     | 2024-04-24  | True           | 499           | Item 1.05. Material Cybersecurity Incidents. As an update to information concerning the Change Healthcare cyberattack contained in the Filed Reports, the Company issued a press release on April 22, 20 |
+| VFC    | 8-K       | 2023-12-18  | True           | 4671          | Item 1.05 Material Cybersecurity Incidents. On December 13, 2023, VF Corporation ( VF or the Company ) detected unauthorized occurrences on a portion of its information technology (IT) systems. Upon d |
+| VFC    | 8-K/A     | 2024-01-18  | True           | 6091          | Item 1.05 Material Cybersecurity Incidents. As disclosed in the Original Report, on December 13, 2023, VF detected unauthorized occurrences on a portion of its information technology (IT) systems. Upo |
+| WST    | 8-K       | 2026-05-11  | True           | 3948          | Item 1.05 Material Cybersecurity Incidents. On May 7, 2026, West Pharmaceutical Services, Inc. (the Company ) determined that the Company has experienced a material cybersecurity attack, in which cert |
+| WST    | 8-K/A     | 2026-05-20  | True           | 3086          | Item 1.05 Material Cybersecurity Incidents. As previously disclosed in the Original Report, the Company determined on May 7, 2026 that the Company had experienced a material cybersecurity attack, in w |
+| WYTC   | 8-K       | 2025-08-29  | True           | 1806          | Item 1.05 Material Cybersecurity Incident. On August 25, 2025 , Wytec International, Inc. (the Company ) became aware of a cybersecurity incident in which a bad actor published a defaced website at th |
+| WYTC   | 8-K/A     | 2026-02-03  | True           | 1582          | Item 1.05 Material Cybersecurity Incident. As disclosed in a Current Report on Form 8-K (the Original Report ), on August 25, 2025, Wytec International, Inc. (the Company ) became aware of a cybersecu |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+CREATE OR REPLACE TABLE FILING_CHUNKS AS
+SELECT
+  f.accession_number, f.ticker, f.company_name, f.form_type, f.filing_date,
+  c.index          AS chunk_index,
+  c.value::STRING  AS chunk_text,
+  AI_EMBED('snowflake-arctic-embed-m', c.value::STRING) AS embedding
+FROM FILINGS f,
+     LATERAL FLATTEN(input => SNOWFLAKE.CORTEX.SPLIT_TEXT_RECURSIVE_CHARACTER(
+                                f.section_text, 'none', 1200, 150)) c;
++-------------------------------------------+
+| status                                    |
+|-------------------------------------------|
+| Table FILING_CHUNKS successfully created. |
++-------------------------------------------+
+SELECT ticker, COUNT(*) AS chunks FROM FILING_CHUNKS GROUP BY ticker ORDER BY chunks DESC;
++-----------------+
+| TICKER | CHUNKS |
+|--------+--------|
+| SSB    | 14     |
+| BDN    | 12     |
+| CPNG   | 11     |
+| VFC    | 11     |
+| BSET   | 10     |
+| NUE    | 9      |
+| KTCC   | 8      |
+| FAF    | 7      |
+| LEE    | 7      |
+| COR    | 7      |
+| SAH    | 7      |
+| WST    | 7      |
+| PRU    | 6      |
+| RVRF   | 6      |
+| MSFT   | 6      |
+| UNH    | 6      |
+| HZO    | 6      |
+| SYK    | 5      |
+| HPE    | 4      |
+| WYTC   | 4      |
++-----------------+
+CREATE OR REPLACE TABLE INCIDENT_DATE_EXTRACTIONS AS
+SELECT
+  accession_number, ticker, company_name, form_type, filing_date, report_date,
+  AI_COMPLETE('llama3.3-70b', CONCAT(
+    'You read SEC Form 8-K Item 1.05 cybersecurity incident disclosures. ',
+    'Return ONLY a JSON object and no other text, with these keys: ',
+    '"discovery_date": the date the company first detected or became aware of the incident, as YYYY-MM-DD; ',
+    '"materiality_date": the date the company determined the incident was material, as YYYY-MM-DD; ',
+    '"evidence": a short exact quote from the text that states the materiality date, or null. ',
+    'Use null for any date the text does not explicitly state. Do not guess or infer dates. ',
+    'Filing text: ', LEFT(section_text, 12000))) AS llm_raw
+FROM FILINGS;
++-------------------------------------------------------+
+| status                                                |
+|-------------------------------------------------------|
+| Table INCIDENT_DATE_EXTRACTIONS successfully created. |
++-------------------------------------------------------+
+SELECT ticker, form_type, llm_raw FROM INCIDENT_DATE_EXTRACTIONS LIMIT 5;
++---------------------------------------------------------------------------------------------------------------------------------------+
+| TICKER | FORM_TYPE | LLM_RAW                                                                                                          |
+|--------+-----------+------------------------------------------------------------------------------------------------------------------|
+| MSFT   | 8-K/A     | "```json\n{\n  \"discovery_date\": \"2023-11\",\n  \"materiality_date\": null,\n  \"evidence\": null\n}\n```"    |
+| BDN    | 8-K       | "```json\n{\n  \"discovery_date\": \"2024-05-01\",\n  \"materiality_date\": null,\n  \"evidence\": null\n}\n```" |
+| FAF    | 8-K/A     | "{\"discovery_date\": null, \"materiality_date\": null, \"evidence\": null}"                                     |
+| KTCC   | 8-K       | "```\n{\n  \"discovery_date\": \"2024-05-06\",\n  \"materiality_date\": null,\n  \"evidence\": null\n}\n```"     |
+| RVRF   | 8-K/A     | "{\"discovery_date\": null, \"materiality_date\": null, \"evidence\": null}"                                     |
++---------------------------------------------------------------------------------------------------------------------------------------+
+CREATE OR REPLACE TABLE INCIDENTS AS
+WITH parsed AS (
+  SELECT *, TRY_PARSE_JSON(REGEXP_SUBSTR(llm_raw, '\\{.*\\}', 1, 1, 's')) AS j
+  FROM INCIDENT_DATE_EXTRACTIONS
+  WHERE form_type = '8-K'
+),
+dates AS (
+  SELECT
+    accession_number, ticker, company_name, filing_date, report_date,
+    TRY_TO_DATE(j:discovery_date::STRING)   AS discovery_date,
+    TRY_TO_DATE(j:materiality_date::STRING) AS materiality_date,
+    j:evidence::STRING                      AS evidence,
+    COALESCE(TRY_TO_DATE(j:materiality_date::STRING), report_date) AS clock_start,
+    IFF(TRY_TO_DATE(j:materiality_date::STRING) IS NOT NULL,
+        'LLM: materiality date stated in filing',
+        'Fallback: cover-page report date') AS date_source
+  FROM parsed
+),
+counted AS (
+  SELECT d.*,
+         COUNT_IF(DAYOFWEEKISO(DATEADD('day', g.value::INT, d.clock_start)) <= 5) AS bd
+  FROM dates d,
+       LATERAL FLATTEN(input => ARRAY_GENERATE_RANGE(1, DATEDIFF('day', d.clock_start, d.filing_date) + 1),
+                       OUTER => TRUE) g
+  GROUP BY ALL
+)
+SELECT
+  ticker, company_name, discovery_date, materiality_date, report_date, filing_date,
+  date_source,
+  IFF(clock_start IS NULL OR clock_start > filing_date, NULL, bd) AS business_days_to_file,
+  CASE
+    WHEN clock_start IS NULL         THEN 'Can''t tell'
+    WHEN clock_start > filing_date   THEN 'Check: date after filing'
+    WHEN bd <= 4                     THEN 'On time'
+    ELSE 'Late'
+  END AS status,
+  evidence,
+  accession_number
+FROM counted;
++---------------------------------------+
+| status                                |
+|---------------------------------------|
+| Table INCIDENTS successfully created. |
++---------------------------------------+
+SELECT * FROM INCIDENTS ORDER BY business_days_to_file DESC NULLS LAST, ticker;
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| TICKER | COMPANY_NAME                     | DISCOVERY_DATE | MATERIALITY_DATE | REPORT_DATE | FILING_DATE | DATE_SOURCE                            | BUSINESS_DAYS_TO_FILE | STATUS  | EVIDENCE                                                                                                                                                                         | ACCESSION_NUMBER     |
+|--------+----------------------------------+----------------+------------------+-------------+-------------+----------------------------------------+-----------------------+---------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------|
+| BDN    | BRANDYWINE REALTY TRUST          | 2024-05-01     | None             | 2024-05-01  | 2024-05-07  | Fallback: cover-page report date       | 4                     | On time | None                                                                                                                                                                             | 0001193125-24-133132 |
+| COR    | Cencora, Inc.                    | 2024-02-21     | None             | 2024-02-21  | 2024-02-27  | Fallback: cover-page report date       | 4                     | On time | None                                                                                                                                                                             | 0001104659-24-028288 |
+| KTCC   | KEY TRONIC CORP                  | 2024-05-06     | None             | 2024-05-06  | 2024-05-10  | Fallback: cover-page report date       | 4                     | On time | None                                                                                                                                                                             | 0000719733-24-000015 |
+| LEE    | LEE ENTERPRISES, Inc             | 2025-02-03     | None             | 2025-02-12  | 2025-02-18  | Fallback: cover-page report date       | 4                     | On time | None                                                                                                                                                                             | 0001628280-25-005855 |
+| RVRF   | River Financial Corp             | 2026-06-19     | None             | 2026-06-19  | 2026-06-25  | Fallback: cover-page report date       | 4                     | On time | None                                                                                                                                                                             | 0001193125-26-282946 |
+| WYTC   | WYTEC INTERNATIONAL INC          | 2025-08-25     | None             | 2025-08-25  | 2025-08-29  | Fallback: cover-page report date       | 4                     | On time | None                                                                                                                                                                             | 0001683168-25-006583 |
+| HPE    | Hewlett Packard Enterprise Co    | 2023-12-12     | None             | 2024-01-19  | 2024-01-24  | Fallback: cover-page report date       | 3                     | On time | None                                                                                                                                                                             | 0001645590-24-000009 |
+| SSB    | SouthState Bank Corp             | 2024-02-06     | None             | 2024-02-06  | 2024-02-09  | Fallback: cover-page report date       | 3                     | On time | None                                                                                                                                                                             | 0000950103-24-002017 |
+| FAF    | First American Financial Corp    | None           | None             | 2023-12-20  | 2023-12-22  | Fallback: cover-page report date       | 2                     | On time | None                                                                                                                                                                             | 0000950170-23-072513 |
+| HZO    | MARINEMAX INC                    | 2024-03-10     | None             | 2024-03-10  | 2024-03-12  | Fallback: cover-page report date       | 2                     | On time | None                                                                                                                                                                             | 0000950170-24-030041 |
+| MSFT   | MICROSOFT CORP                   | 2024-01-12     | None             | 2024-01-17  | 2024-01-19  | Fallback: cover-page report date       | 2                     | On time | None                                                                                                                                                                             | 0001193125-24-011295 |
+| WST    | WEST PHARMACEUTICAL SERVICES INC | 2026-05-04     | 2026-05-07       | 2026-05-07  | 2026-05-11  | LLM: materiality date stated in filing | 2                     | On time | On May 7, 2026, West Pharmaceutical Services, Inc. (the Company ) determined that the Company has experienced a material cybersecurity attack                                    | 0000105770-26-000068 |
+| CPNG   | Coupang, Inc.                    | 2025-11-18     | None             | 2025-12-15  | 2025-12-16  | Fallback: cover-page report date       | 1                     | On time | None                                                                                                                                                                             | 0001834584-25-000196 |
+| NUE    | NUCOR CORP                       | None           | None             | 2025-05-13  | 2025-05-14  | Fallback: cover-page report date       | 1                     | On time | None                                                                                                                                                                             | 0001193125-25-119311 |
+| PRU    | PRUDENTIAL FINANCIAL INC         | 2024-02-05     | None             | 2024-02-12  | 2024-02-13  | Fallback: cover-page report date       | 1                     | On time | As of the date of this Report, the Company has not determined the incident is reasonably likely to materially impact the Company s financial condition or results of operations. | 0001193125-24-033753 |
+| UNH    | UNITEDHEALTH GROUP INC           | 2024-02-21     | None             | 2024-02-21  | 2024-02-22  | Fallback: cover-page report date       | 1                     | On time | None                                                                                                                                                                             | 0000731766-24-000045 |
+| VFC    | V F CORP                         | 2023-12-13     | None             | 2023-12-15  | 2023-12-18  | Fallback: cover-page report date       | 1                     | On time | None                                                                                                                                                                             | 0000950123-23-011228 |
+| BSET   | BASSETT FURNITURE INDUSTRIES INC | 2024-07-10     | None             | 2024-07-15  | 2024-07-15  | Fallback: cover-page report date       | 0                     | On time | None                                                                                                                                                                             | 0001437749-24-022743 |
+| SAH    | SONIC AUTOMOTIVE INC             | 2024-06-19     | None             | 2024-07-05  | 2024-07-05  | Fallback: cover-page report date       | 0                     | On time | None                                                                                                                                                                             | 0001043509-24-000060 |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+SELECT date_source, status, COUNT(*) AS incidents
+FROM INCIDENTS GROUP BY date_source, status ORDER BY incidents DESC;
++--------------------------------------------------------------+
+| DATE_SOURCE                            | STATUS  | INCIDENTS |
+|----------------------------------------+---------+-----------|
+| Fallback: cover-page report date       | On time | 18        |
+| LLM: materiality date stated in filing | On time | 1         |
++--------------------------------------------------------------+
+SET question = 'ransomware attack disrupted operations';
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SELECT company_name, form_type, filing_date, LEFT(chunk_text, 300) AS passage,
+       VECTOR_COSINE_SIMILARITY(embedding,
+         AI_EMBED('snowflake-arctic-embed-m', $question)) AS score
+FROM FILING_CHUNKS
+ORDER BY score DESC
+LIMIT 5;
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COMPANY_NAME             | FORM_TYPE | FILING_DATE | PASSAGE                                                                                                                                                                                                                                                                                                      | SCORE              |
+|--------------------------+-----------+-------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------|
+| PRUDENTIAL FINANCIAL INC | 8-K/A     | 2024-02-21  | any evidence of malware, ransomware, data destruction or alteration, or that the threat actor currently has access to our systems. We continue to investigate the extent and impact of the incident, including whether the threat actor accessed any additional information or systems. As of the date of th | 0.7435173613881282 |
+| NUCOR CORP               | 8-K/A     | 2025-06-20  | the impacted data and will carry out any appropriate notifications to potentially affected parties and to regulatory agencies as required by applicable law. Upon detecting the unauthorized access, the Company immediately took steps to contain, assess, and remediate the cybersecurity incident, includ | 0.7064514195726594 |
+| STRYKER CORP             | 8-K/A     | 2026-04-09  | materially from those indicated in the forward-looking statements include, but are not limited to, any impairment of the integrity of the Company s systems or data; delays or difficulties in restoring the Company s systems and data; the Company s continued ability to use alternatives to its systems, | 0.7007843286500274 |
+| MARINEMAX INC            | 8-K/A     | 2024-04-01  | As of the date of this filing, our ongoing investigation has identified that this organization exfiltrated limited data from this environment that includes some customer and employee information, including personally identifiable information. The Company intends to provide appropriate notifications  | 0.6977679521510644 |
+| LEE ENTERPRISES, Inc     | 8-K       | 2025-02-18  | associated with incident response, forensic investigations, business interruption, and regulatory fines, subject to policy limits and deductibles. The Company will provide updated guidance once a full assessment is completed. Forward-Looking Statements Certain statements in this report may constitut | 0.6943526888805055 |
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+SET question = 'Which companies said the incident disrupted their operations, and how?';
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+WITH top_chunks AS (
+  SELECT company_name, accession_number, chunk_text,
+         VECTOR_COSINE_SIMILARITY(embedding,
+           AI_EMBED('snowflake-arctic-embed-m', $question)) AS score
+  FROM FILING_CHUNKS
+  ORDER BY score DESC
+  LIMIT 6
+)
+SELECT AI_COMPLETE('llama3.3-70b', CONCAT(
+  'Answer the question using ONLY the SEC filing excerpts below. ',
+  'Name the company for every fact. If the excerpts do not answer the question, say so.\n\n',
+  'Question: ', $question, '\n\nExcerpts:\n',
+  LISTAGG(CONCAT('[', company_name, ' | ', accession_number, '] ', chunk_text), '\n\n')
+)) AS answer
+FROM top_chunks;
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ANSWER                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| "Based on the provided excerpts, the following companies said the incident disrupted their operations:\n\n* WYTEC INTERNATIONAL INC: The incident forced the company to cancel a seminar scheduled for September 2, 2025, and the financial losses from this incident are difficult to quantify at this point, but will likely be significant.\n* Coupang, Inc.: The incident may cause disruption to Coupang's business and operations, and the company is assessing the potential discovery of additional information related to the incident.\n* LEE ENTERPRISES, Inc: The company mentions \"business interruption\" as one of the potential costs associated with the incident, but does not provide further details on how operations were disrupted.\n\nThe other companies (MARINEMAX INC, Cencora, Inc., and First American Financial Corp) do not mention disruption to their operations in the provided excerpts. MARINEMAX INC explicitly states that the incident \"has not had a material impact on the Company's operations\" as of the date of the filing." |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+

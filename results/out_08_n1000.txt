@@ -1,0 +1,1018 @@
+BreachWatch 08_synthetic.sql  |  n_companies = 1000  |  run 2026-12-04, step by step (scripts/run_step.sh)
+Step timings:
+  STEP 1: SYN_TRUTH - fictional companies and their   OK (8 s)
+  STEP 2: SYN_FILINGS - the model writes an Item 1.0  OK (237 s)
+  STEP 3: SYN_EXTRACTIONS - the SAME date-extraction  OK (88 s)
+  STEP 4: SYN_TIMELINESS and SYN_ACCURACY - extracti  OK (10 s)
+  STEP 5: SYN_ELEMENTS / SYN_ELEMENTS_LABELED / SYN_  OK (83 s)
+  STEP 6: SYN_QUESTIONS / SYN_RETRIEVAL_RESULTS - on  OK (89 s)
+  STEP 7: SYN_COST - tokens actually used, and credi  OK (11 s)
+  STEP 8: SYN_SUMMARY - one table with the key resul  OK (5 s)
+Total elapsed: 531 s
+AI credits (tokens x measured rate): 1.0322. Warehouse: X-Small, ~531 s of queries (estimate ~0.15-0.23 credits incl. auto-suspend).
+RAW / MARTS / DW last_altered unchanged by this run (09:06:41 / 09:15:33 / 09:07:59).
+
+==================================================================
+STEP 1: SYN_TRUTH - fictional companies and their known facts
+status: OK   elapsed: 8 s   finished: 2026-12-04 14:48:41
+==================================================================
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.SYNTHETIC;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| SYNTHETIC already exists, statement succeeded. |
++------------------------------------------------+
+USE SCHEMA BREACHWATCH.SYNTHETIC;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SET n_companies = 1000;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE SYN_TRUTH AS
+WITH lists AS (
+  SELECT
+    ARRAY_CONSTRUCT('Zor','Quel','Tav','Brin','Vex','Mor','Kest','Ulv','Dra','Fen')          AS s1,
+    ARRAY_CONSTRUCT('an','el','ix','or','um','ath','iv','eon','ul','ar')                    AS s2,
+    ARRAY_CONSTRUCT('vane','dris','mont','quell','tor','wyn','rask','thal','bryn','dex')    AS s3,
+    ARRAY_CONSTRUCT('Logistics, Inc.','Health Services, Inc.','Foods Corp.','Industries, Inc.',
+                    'Financial Corp.','Power & Light Co.','Retail Group, Inc.')             AS name_suffix,
+    ARRAY_CONSTRUCT('freight logistics','health care services','packaged foods','industrial manufacturing',
+                    'consumer lending','electric utility','specialty retail')               AS industry,
+    ARRAY_CONSTRUCT('a ransomware attack','a business email compromise',
+                    'the compromise of a third-party software vendor',
+                    'theft of customer data by an unauthorized actor',
+                    'a credential-stuffing attack on customer accounts',
+                    'malware on plant control systems',
+                    'an intrusion into its cloud hosting environment',
+                    'unauthorized access by a former contractor')                           AS attack,
+    ARRAY_CONSTRUCT('order management system','payroll platform','customer web portal',
+                    'warehouse management system','billing system','corporate email servers',
+                    'point-of-sale network','scheduling system','fleet telematics platform') AS affected_system,
+    ARRAY_CONSTRUCT('Tulsa, Oklahoma','Boise, Idaho','Dayton, Ohio','Spokane, Washington',
+                    'Savannah, Georgia','Fresno, California','Lexington, Kentucky','Duluth, Minnesota',
+                    'Albuquerque, New Mexico','Wichita, Kansas','Burlington, Vermont')      AS city
+),
+ids AS (
+  SELECT ROW_NUMBER() OVER (ORDER BY SEQ4()) AS i
+  FROM TABLE(GENERATOR(ROWCOUNT => 5000))
+  QUALIFY i <= $n_companies
+),
+facts AS (
+  SELECT
+    i,
+    'SYN' || LPAD(i::STRING, 4, '0') AS ticker,
+    l.s1[MOD(i, 10)]::STRING || l.s2[MOD(FLOOR(i / 10), 10)]::STRING || l.s3[MOD(FLOOR(i / 100), 10)]::STRING
+      || ' ' || l.name_suffix[MOD(i, 7)]::STRING                        AS company_name,
+    l.industry[MOD(i, 7)]::STRING                                         AS industry,
+    l.attack[MOD(i, 8)]::STRING                                           AS attack_type,
+    l.affected_system[MOD(i, 9)]::STRING                                  AS affected_system,
+    l.city[MOD(i, 11)]::STRING                                            AS location,
+    DATEADD('day', MOD(ABS(HASH(i, 'discovery')), 1000), '2024-01-02'::DATE) AS discovery_date,
+    MOD(ABS(HASH(i, 'materiality')), 19) + 2                              AS days_to_materiality,
+
+    ROW_NUMBER() OVER (ORDER BY HASH(i, 'stated')) <= ROUND(0.30 * $n_companies) AS states_materiality_date,
+    ROW_NUMBER() OVER (ORDER BY HASH(i, 'late'))   <= ROUND(0.15 * $n_companies) AS files_late,
+    MOD(ABS(HASH(i, 'report')), 100) < 70                                 AS report_date_is_materiality,
+    MOD(ABS(HASH(i, 'bdays')), 100)                                       AS bd_seed
+  FROM ids CROSS JOIN lists l
+),
+dated AS (
+  SELECT f.*,
+         DATEADD('day', days_to_materiality, discovery_date)              AS materiality_date,
+         IFF(files_late, 5 + MOD(bd_seed, 11), 1 + MOD(bd_seed, 4))       AS true_business_days
+  FROM facts f
+),
+filed AS (
+  SELECT d.*, dd.calendar_date AS filing_date
+  FROM dated d
+  JOIN BREACHWATCH.DW.DIM_DATE dd
+    ON dd.is_business_day
+   AND dd.calendar_date >  d.materiality_date
+   AND dd.calendar_date <= DATEADD('day', 40, d.materiality_date)
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY d.i ORDER BY dd.calendar_date) = d.true_business_days
+)
+SELECT i AS company_no, ticker, company_name, industry, attack_type, affected_system, location,
+       discovery_date, materiality_date,
+       IFF(report_date_is_materiality, materiality_date, discovery_date) AS report_date,
+       filing_date, true_business_days, states_materiality_date, files_late,
+       'SYN-' || ticker || '-8K' AS accession_number,
+       TRUE AS is_synthetic
+FROM filed;
++---------------------------------------+
+| status                                |
+|---------------------------------------|
+| Table SYN_TRUTH successfully created. |
++---------------------------------------+
+SELECT $n_companies                                             AS requested,
+       COUNT(*)                                                 AS companies,
+       COUNT(DISTINCT company_name)                             AS distinct_names,
+       COUNT(DISTINCT ticker)                                   AS distinct_tickers,
+       COUNT(DISTINCT industry || attack_type || affected_system || location) AS distinct_fact_sets,
+       ROUND(AVG(IFF(states_materiality_date, 1, 0)) * 100)     AS pct_stated,
+       ROUND(AVG(IFF(files_late, 1, 0)) * 100)                  AS pct_late,
+       COUNT_IF(files_late <> (true_business_days > 4))         AS late_flag_inconsistent,
+       MIN(discovery_date)                                      AS first_discovery,
+       MAX(filing_date)                                         AS last_filing,
+       COUNT_IF(NOT is_synthetic)                               AS not_marked_synthetic
+FROM SYN_TRUTH;
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| REQUESTED | COMPANIES | DISTINCT_NAMES | DISTINCT_TICKERS | DISTINCT_FACT_SETS | PCT_STATED | PCT_LATE | LATE_FLAG_INCONSISTENT | FIRST_DISCOVERY | LAST_FILING | NOT_MARKED_SYNTHETIC |
+|-----------+-----------+----------------+------------------+--------------------+------------+----------+------------------------+-----------------+-------------+----------------------|
+| 1000      | 1000      | 1000           | 1000             | 1000               | 30         | 15       | 0                      | 2024-01-02      | 2026-10-30  | 0                    |
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+SELECT COUNT(*) AS overlaps_with_real
+FROM SYN_TRUTH s
+JOIN BREACHWATCH.RAW.FILINGS_METADATA m
+  ON UPPER(m.record:ticker::STRING) = s.ticker
+  OR UPPER(m.record:company_name::STRING) = UPPER(s.company_name);
++--------------------+
+| OVERLAPS_WITH_REAL |
+|--------------------|
+| 0                  |
++--------------------+
+SELECT ticker, company_name, attack_type, affected_system, location, discovery_date,
+       materiality_date, report_date, filing_date, true_business_days,
+       states_materiality_date, files_late
+FROM SYN_TRUTH ORDER BY company_no LIMIT 5;
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| TICKER  | COMPANY_NAME                     | ATTACK_TYPE                                       | AFFECTED_SYSTEM             | LOCATION            | DISCOVERY_DATE | MATERIALITY_DATE | REPORT_DATE | FILING_DATE | TRUE_BUSINESS_DAYS | STATES_MATERIALITY_DATE | FILES_LATE |
+|---------+----------------------------------+---------------------------------------------------+-----------------------------+---------------------+----------------+------------------+-------------+-------------+--------------------+-------------------------+------------|
+| SYN0001 | Quelanvane Health Services, Inc. | a business email compromise                       | payroll platform            | Boise, Idaho        | 2024-09-18     | 2024-09-29       | 2024-09-29  | 2024-10-03  | 4                  | True                    | False      |
+| SYN0002 | Tavanvane Foods Corp.            | the compromise of a third-party software vendor   | customer web portal         | Dayton, Ohio        | 2025-09-27     | 2025-10-06       | 2025-10-06  | 2025-10-21  | 10                 | False                   | True       |
+| SYN0003 | Brinanvane Industries, Inc.      | theft of customer data by an unauthorized actor   | warehouse management system | Spokane, Washington | 2024-09-26     | 2024-09-29       | 2024-09-29  | 2024-09-30  | 1                  | False                   | False      |
+| SYN0004 | Vexanvane Financial Corp.        | a credential-stuffing attack on customer accounts | billing system              | Savannah, Georgia   | 2025-07-25     | 2025-07-27       | 2025-07-27  | 2025-07-31  | 4                  | True                    | False      |
+| SYN0005 | Moranvane Power & Light Co.      | malware on plant control systems                  | corporate email servers     | Fresno, California  | 2025-11-06     | 2025-11-12       | 2025-11-12  | 2025-11-14  | 2                  | False                   | False      |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+==================================================================
+STEP 2: SYN_FILINGS - the model writes an Item 1.05 section from each company's facts
+status: OK   elapsed: 237 s   finished: 2026-12-04 14:52:41
+==================================================================
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.SYNTHETIC;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| SYNTHETIC already exists, statement succeeded. |
++------------------------------------------------+
+USE SCHEMA BREACHWATCH.SYNTHETIC;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SET n_companies = 1000;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE SYN_FILINGS AS
+WITH p AS (
+  SELECT t.*,
+         TO_CHAR(discovery_date, 'MMMM') || ' ' || DAY(discovery_date) || ', ' || YEAR(discovery_date)       AS discovery_text,
+         TO_CHAR(materiality_date, 'MMMM') || ' ' || DAY(materiality_date) || ', ' || YEAR(materiality_date) AS materiality_text
+  FROM SYN_TRUTH t
+),
+prompts AS (
+  SELECT p.*, CONCAT(
+    'You are drafting Item 1.05 (Material Cybersecurity Incidents) of a Form 8-K for a FICTIONAL company. ',
+    'The text is synthetic test data. Write it in the formal style of a real SEC filing. ',
+    'Output only the section text: no cover page, no commentary, no markdown. ',
+    'Line 1 must be exactly: Item 1.05 Material Cybersecurity Incidents. ',
+    'Then write 3 to 5 paragraphs, separated by blank lines. ',
+    'End with a line that says Forward-Looking Statements, followed by one paragraph with a standard ',
+    'forward-looking statements disclaimer that refers to the Private Securities Litigation Reform Act of 1995. ',
+    'Write every date in the form Month D, YYYY (for example, March 5, 2025). ',
+    'Facts to use. Company name: ', company_name, ' (the "Company"). Industry: ', industry, '. ',
+    'Incident: ', attack_type, '. Affected system: the Company''s ', affected_system, '. ',
+    'Location: the Company''s facility in ', location, '. ',
+    'The Company first detected the incident on ', discovery_text, '; state this date explicitly. ',
+    IFF(states_materiality_date,
+        CONCAT('On ', materiality_text, ', the Company determined that the incident was material; ',
+               'state this date explicitly. Do not mention any other dates. '),
+        CONCAT('Do not say when the Company determined the incident was material and do not give any date ',
+               'for that determination; you may say the Company has determined the incident is material, ',
+               'without a date. Do not mention any date other than the detection date. ')),
+    'Mention the affected system and the location by name. ',
+    'Do not mention the filing date, real companies, or real people.'
+  ) AS gen_prompt
+  FROM p
+),
+gen AS (
+  SELECT pr.*, TRIM(AI_COMPLETE('llama3.3-70b', gen_prompt)) AS section_text
+  FROM prompts pr
+)
+SELECT accession_number, ticker, company_name, '8-K' AS form_type, filing_date, report_date,
+       gen_prompt, section_text,
+       section_text ILIKE '%' || discovery_text   || '%'    AS discovery_date_in_text,
+       section_text ILIKE '%' || materiality_text || '%'    AS materiality_date_in_text,
+       section_text ILIKE '%forward-looking statement%'     AS has_disclaimer,
+       REGEXP_COUNT(section_text, '\\n\\s*\\n') + 1          AS text_blocks,
+       TRUE AS is_synthetic
+FROM gen;
++-----------------------------------------+
+| status                                  |
+|-----------------------------------------|
+| Table SYN_FILINGS successfully created. |
++-----------------------------------------+
+SELECT COUNT(*)                                                                    AS filings,
+       ROUND(AVG(LENGTH(f.section_text)))                                          AS avg_chars,
+       MIN(f.text_blocks)                                                          AS min_blocks,
+       MAX(f.text_blocks)                                                          AS max_blocks,
+       COUNT_IF(f.section_text ILIKE 'Item 1.05%')                                 AS starts_with_item_105,
+       COUNT_IF(f.has_disclaimer)                                                  AS with_disclaimer,
+       COUNT_IF(f.discovery_date_in_text)                                          AS discovery_date_written,
+       COUNT_IF(t.states_materiality_date)                                         AS truth_stated,
+       COUNT_IF(t.states_materiality_date AND f.materiality_date_in_text)          AS stated_and_written,
+       COUNT_IF(NOT t.states_materiality_date AND f.materiality_date_in_text)      AS leaked_when_not_stated
+FROM SYN_FILINGS f JOIN SYN_TRUTH t USING (ticker);
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| FILINGS | AVG_CHARS | MIN_BLOCKS | MAX_BLOCKS | STARTS_WITH_ITEM_105 | WITH_DISCLAIMER | DISCOVERY_DATE_WRITTEN | TRUTH_STATED | STATED_AND_WRITTEN | LEAKED_WHEN_NOT_STATED |
+|---------+-----------+------------+------------+----------------------+-----------------+------------------------+--------------+--------------------+------------------------|
+| 1000    | 2420      | 5          | 7          | 1000                 | 1000            | 1000                   | 300          | 300                | 0                      |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+SELECT ticker, LEFT(section_text, 900) AS preview FROM SYN_FILINGS ORDER BY ticker LIMIT 2;
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| TICKER  | PREVIEW                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+|---------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| SYN0001 | Item 1.05 Material Cybersecurity Incidents.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+|         | On September 18, 2024, Quelanvane Health Services, Inc. (the "Company") first detected a material cybersecurity incident involving a business email compromise that affected the Company's payroll platform at its facility in Boise, Idaho. The incident involved unauthorized access to certain employee payroll information, which the Company is currently working to remediate.                                                                                                                 |
+|         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+|         | The Company promptly initiated an investigation and took steps to contain the incident, including notifying law enforcement and engaging external cybersecurity experts to assist in the investigation and remediation efforts. The investigation is ongoing, and the Company is working to determine the full scope of the incident and to implement additional measures to prevent similar incidents in the future.                                                                                |
+|         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+|         | On September 29, 2024, the Company determined that the incident was materia                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| SYN0002 | Item 1.05 Material Cybersecurity Incidents                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+|         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+|         | The Company has determined that a material cybersecurity incident has occurred. On September 27, 2025, the Company first detected that its customer web portal, located at the Company's facility in Dayton, Ohio, had been compromised due to a security breach of a third-party software vendor used by the Company. The customer web portal is a critical system used by the Company to interact with its customers and provide them with information about the Company's packaged food products. |
+|         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+|         | The Company's investigation into the incident is ongoing, and the Company is working to determine the scope and impact of the breach. The Company has taken immediate action to contain the incident and prevent further unauthorized access to its systems. The Company is also working with the affected third-party software vendor to understand the cause of the breach and t                                                                                                                   |
++----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+==================================================================
+STEP 3: SYN_EXTRACTIONS - the SAME date-extraction prompt as sql/03_ai_layer.sql
+status: OK   elapsed: 88 s   finished: 2026-12-04 14:54:09
+==================================================================
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.SYNTHETIC;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| SYNTHETIC already exists, statement succeeded. |
++------------------------------------------------+
+USE SCHEMA BREACHWATCH.SYNTHETIC;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SET n_companies = 1000;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE SYN_EXTRACTIONS AS
+WITH prompts AS (
+  SELECT accession_number, ticker, filing_date, report_date,
+         CONCAT(
+           'You read SEC Form 8-K Item 1.05 cybersecurity incident disclosures. ',
+           'Return ONLY a JSON object and no other text, with these keys: ',
+           '"discovery_date": the date the company first detected or became aware of the incident, as YYYY-MM-DD; ',
+           '"materiality_date": the date the company determined the incident was material, as YYYY-MM-DD; ',
+           '"evidence": a short exact quote from the text that states the materiality date, or null. ',
+           'Use null for any date the text does not explicitly state. Do not guess or infer dates. ',
+           'Filing text: ', LEFT(section_text, 12000)) AS extract_prompt
+  FROM SYN_FILINGS
+),
+x AS (
+  SELECT p.*, AI_COMPLETE('llama3.3-70b', extract_prompt) AS llm_raw FROM prompts p
+),
+j AS (
+  SELECT x.*, TRY_PARSE_JSON(REGEXP_SUBSTR(llm_raw, '\\{.*\\}', 1, 1, 's')) AS parsed FROM x
+)
+SELECT accession_number, ticker, filing_date, report_date, extract_prompt, llm_raw,
+       parsed IS NOT NULL                              AS parsed_ok,
+       TRY_TO_DATE(parsed:discovery_date::STRING)      AS extracted_discovery_date,
+       TRY_TO_DATE(parsed:materiality_date::STRING)    AS extracted_materiality_date,
+       parsed:evidence::STRING                         AS evidence,
+       TRUE AS is_synthetic
+FROM j;
++---------------------------------------------+
+| status                                      |
+|---------------------------------------------|
+| Table SYN_EXTRACTIONS successfully created. |
++---------------------------------------------+
+SELECT COUNT(*) AS extractions, COUNT_IF(parsed_ok) AS parsed_ok,
+       COUNT_IF(extracted_discovery_date IS NOT NULL)   AS with_discovery,
+       COUNT_IF(extracted_materiality_date IS NOT NULL) AS with_materiality
+FROM SYN_EXTRACTIONS;
++-------------------------------------------------------------+
+| EXTRACTIONS | PARSED_OK | WITH_DISCOVERY | WITH_MATERIALITY |
+|-------------+-----------+----------------+------------------|
+| 1000        | 1000      | 1000           | 308              |
++-------------------------------------------------------------+
+
+==================================================================
+STEP 4: SYN_TIMELINESS and SYN_ACCURACY - extraction and the 4-day check vs the truth
+status: OK   elapsed: 10 s   finished: 2026-12-04 14:54:19
+==================================================================
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.SYNTHETIC;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| SYNTHETIC already exists, statement succeeded. |
++------------------------------------------------+
+USE SCHEMA BREACHWATCH.SYNTHETIC;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SET n_companies = 1000;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE SYN_TIMELINESS AS
+WITH b AS (
+  SELECT t.ticker, t.files_late, t.true_business_days, t.report_date, t.filing_date,
+         e.extracted_materiality_date,
+         COALESCE(e.extracted_materiality_date, t.report_date)                    AS clock_start,
+         IFF(e.extracted_materiality_date IS NOT NULL,
+             'Stated in filing', 'Fallback: report date')                          AS date_source
+  FROM SYN_TRUTH t JOIN SYN_EXTRACTIONS e USING (ticker)
+),
+m AS (
+  SELECT b.ticker, COUNT_IF(dd.is_business_day) AS business_days
+  FROM b
+  LEFT JOIN BREACHWATCH.DW.DIM_DATE dd
+    ON dd.calendar_date >  b.clock_start
+   AND dd.calendar_date <= b.filing_date
+  GROUP BY b.ticker
+)
+SELECT b.*,
+       IFF(b.clock_start > b.filing_date, NULL, m.business_days) AS measured_business_days,
+       CASE
+         WHEN b.clock_start > b.filing_date THEN 'Check: date after filing'
+         WHEN m.business_days <= 4          THEN 'On time'
+         ELSE 'Late'
+       END AS measured_status,
+       TRUE AS is_synthetic
+FROM b JOIN m USING (ticker);
++--------------------------------------------+
+| status                                     |
+|--------------------------------------------|
+| Table SYN_TIMELINESS successfully created. |
++--------------------------------------------+
+CREATE OR REPLACE TABLE SYN_ACCURACY AS
+WITH c AS (
+  SELECT t.*, f.discovery_date_in_text, f.materiality_date_in_text, f.has_disclaimer,
+         e.parsed_ok, e.extracted_discovery_date, e.extracted_materiality_date,
+         e.extracted_materiality_date IS NOT NULL AS pred_stated,
+         tl.measured_status, tl.date_source
+  FROM SYN_TRUTH t
+  JOIN SYN_FILINGS f     USING (ticker)
+  JOIN SYN_EXTRACTIONS e USING (ticker)
+  JOIN SYN_TIMELINESS tl USING (ticker)
+),
+s AS (
+  SELECT
+    COUNT(*)                                                                         AS n,
+    COUNT_IF(discovery_date_in_text)                                                 AS disc_written,
+    COUNT_IF(states_materiality_date)                                                AS stated,
+    COUNT_IF(states_materiality_date AND materiality_date_in_text)                   AS stated_written,
+    COUNT_IF(NOT states_materiality_date)                                            AS not_stated,
+    COUNT_IF(NOT states_materiality_date AND materiality_date_in_text)               AS leaked_text,
+    COUNT_IF(has_disclaimer)                                                         AS disclaimer,
+    COUNT_IF(parsed_ok)                                                              AS parsed,
+    COUNT_IF(extracted_discovery_date = discovery_date)                              AS disc_exact,
+    COUNT_IF(pred_stated AND states_materiality_date)                                AS tp,
+    COUNT_IF(pred_stated AND NOT states_materiality_date)                            AS fp,
+    COUNT_IF(NOT pred_stated AND states_materiality_date)                            AS fn,
+    COUNT_IF(pred_stated AND states_materiality_date
+             AND extracted_materiality_date = materiality_date)                      AS mat_exact,
+    COUNT_IF(pred_stated AND NOT states_materiality_date AND materiality_date_in_text)     AS fp_leak,
+    COUNT_IF(pred_stated AND NOT states_materiality_date AND NOT materiality_date_in_text) AS fp_invented,
+    COUNT_IF(files_late)                                                             AS late_true,
+    COUNT_IF(files_late AND measured_status = 'Late')                                AS late_caught,
+    COUNT_IF(NOT files_late AND measured_status = 'Late')                            AS false_alarm,
+    COUNT_IF(NOT files_late AND measured_status = 'Late'
+             AND date_source = 'Fallback: report date')                              AS false_alarm_fallback,
+    COUNT_IF(measured_status = 'Check: date after filing')                           AS check_after,
+    COUNT_IF((measured_status = 'Late') = files_late)                                AS agree
+  FROM c
+),
+r AS (
+  SELECT 1 AS ord, 'Generation' AS area, 'Synthetic filings written' AS metric, n::STRING AS result, '' AS target, n, n AS d FROM s
+  UNION ALL SELECT 2,  'Generation', 'Discovery date written in the text',              NULL, 'all', disc_written, n          FROM s
+  UNION ALL SELECT 3,  'Generation', 'Materiality date written (truth: stated)',        NULL, 'all', stated_written, stated   FROM s
+  UNION ALL SELECT 4,  'Generation', 'Materiality date leaked (truth: not stated)',     NULL, '0',   leaked_text, not_stated  FROM s
+  UNION ALL SELECT 5,  'Generation', 'Forward-looking disclaimer present',              NULL, 'all', disclaimer, n            FROM s
+  UNION ALL SELECT 10, 'Extraction', 'Model reply parsed as JSON',                      NULL, 'all', parsed, n                FROM s
+  UNION ALL SELECT 11, 'Extraction', 'Discovery date exact match',                      NULL, 'high', disc_exact, n           FROM s
+  UNION ALL SELECT 12, 'Extraction', 'Materiality "stated" precision',                  NULL, 'high', tp, tp + fp             FROM s
+  UNION ALL SELECT 13, 'Extraction', 'Materiality "stated" recall',                     NULL, 'high', tp, tp + fn             FROM s
+  UNION ALL SELECT 14, 'Extraction', 'Materiality date exact (when found and stated)',  NULL, 'high', mat_exact, tp           FROM s
+  UNION ALL SELECT 15, 'Extraction', 'Materiality date returned though not stated',     fp::STRING, '0', NULL, NULL           FROM s
+  UNION ALL SELECT 16, 'Extraction', '  of which the date was in the text (leak)',      fp_leak::STRING, '', NULL, NULL       FROM s
+  UNION ALL SELECT 17, 'Extraction', '  of which invented by the model',                fp_invented::STRING, '0', NULL, NULL  FROM s
+  UNION ALL SELECT 20, '4-day check', 'True late filers',                               NULL, '~15%', late_true, n            FROM s
+  UNION ALL SELECT 21, '4-day check', 'Late filers caught',                             NULL, 'all', late_caught, late_true   FROM s
+  UNION ALL SELECT 22, '4-day check', 'On-time filers wrongly flagged late',            NULL, '0', false_alarm, n - late_true FROM s
+  UNION ALL SELECT 23, '4-day check', '  of which used the cover-page date fallback',   false_alarm_fallback::STRING, '', NULL, NULL FROM s
+  UNION ALL SELECT 24, '4-day check', 'Status "Check: date after filing"',              check_after::STRING, '0', NULL, NULL  FROM s
+  UNION ALL SELECT 25, '4-day check', 'Late/on-time verdict agrees with truth',         NULL, 'all', agree, n                 FROM s
+)
+SELECT ord, area, metric,
+       COALESCE(result, n::STRING || ' of ' || d::STRING
+                || IFF(d > 0, ' (' || ROUND(100 * n / d)::STRING || '%)', '')) AS result,
+       target,
+       TRUE AS is_synthetic
+FROM r;
++------------------------------------------+
+| status                                   |
+|------------------------------------------|
+| Table SYN_ACCURACY successfully created. |
++------------------------------------------+
+SELECT area, metric, result, target FROM SYN_ACCURACY ORDER BY ord;
++---------------------------------------------------------------------------------------------+
+| AREA        | METRIC                                         | RESULT              | TARGET |
+|-------------+------------------------------------------------+---------------------+--------|
+| Generation  | Synthetic filings written                      | 1000                |        |
+| Generation  | Discovery date written in the text             | 1000 of 1000 (100%) | all    |
+| Generation  | Materiality date written (truth: stated)       | 300 of 300 (100%)   | all    |
+| Generation  | Materiality date leaked (truth: not stated)    | 0 of 700 (0%)       | 0      |
+| Generation  | Forward-looking disclaimer present             | 1000 of 1000 (100%) | all    |
+| Extraction  | Model reply parsed as JSON                     | 1000 of 1000 (100%) | all    |
+| Extraction  | Discovery date exact match                     | 1000 of 1000 (100%) | high   |
+| Extraction  | Materiality "stated" precision                 | 300 of 308 (97%)    | high   |
+| Extraction  | Materiality "stated" recall                    | 300 of 300 (100%)   | high   |
+| Extraction  | Materiality date exact (when found and stated) | 300 of 300 (100%)   | high   |
+| Extraction  | Materiality date returned though not stated    | 8                   | 0      |
+| Extraction  |   of which the date was in the text (leak)     | 0                   |        |
+| Extraction  |   of which invented by the model               | 8                   | 0      |
+| 4-day check | True late filers                               | 150 of 1000 (15%)   | ~15%   |
+| 4-day check | Late filers caught                             | 150 of 150 (100%)   | all    |
+| 4-day check | On-time filers wrongly flagged late            | 174 of 850 (20%)    | 0      |
+| 4-day check |   of which used the cover-page date fallback   | 169                 |        |
+| 4-day check | Status "Check: date after filing"              | 0                   | 0      |
+| 4-day check | Late/on-time verdict agrees with truth         | 826 of 1000 (83%)   | all    |
++---------------------------------------------------------------------------------------------+
+
+==================================================================
+STEP 5: SYN_ELEMENTS / SYN_ELEMENTS_LABELED / SYN_CHUNKS_V2 - the v2 method from sql/06
+status: OK   elapsed: 83 s   finished: 2026-12-04 14:55:42
+==================================================================
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.SYNTHETIC;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| SYNTHETIC already exists, statement succeeded. |
++------------------------------------------------+
+USE SCHEMA BREACHWATCH.SYNTHETIC;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SET n_companies = 1000;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE SYN_ELEMENTS AS
+SELECT f.accession_number, f.ticker, f.company_name,
+       s.index              AS element_index,
+       TRIM(s.value)        AS element_text,
+       LENGTH(TRIM(s.value)) AS chars,
+       CASE
+         WHEN LOWER(TRIM(s.value)) RLIKE '.*(forward-looking statement|safe harbor|private securities litigation reform act).*'
+              THEN 'BOILERPLATE'
+         WHEN LENGTH(TRIM(s.value)) <= 120 AND NOT (TRIM(s.value) RLIKE '.*[.!?:;,]$')
+              THEN 'TITLE'
+         ELSE 'NARRATIVE'
+       END AS rule_label,
+       TRUE AS is_synthetic
+FROM SYN_FILINGS f,
+     LATERAL SPLIT_TO_TABLE(f.section_text, '\n') s
+WHERE LENGTH(TRIM(s.value)) > 0;
++------------------------------------------+
+| status                                   |
+|------------------------------------------|
+| Table SYN_ELEMENTS successfully created. |
++------------------------------------------+
+CREATE OR REPLACE TABLE SYN_ELEMENTS_LABELED AS
+WITH prompts AS (
+  SELECT e.*,
+         CONCAT(
+           'You label parts of an SEC Form 8-K cybersecurity incident report. ',
+           'Reply with exactly one word and nothing else. ',
+           'HEADING = a section heading or title. ',
+           'LEGAL = legal boilerplate, such as a forward-looking statements disclaimer or safe harbor notice. ',
+           'BODY = text that states facts about the company or the incident. ',
+           'Text: ', LEFT(e.element_text, 600)) AS label_prompt
+  FROM SYN_ELEMENTS e
+),
+llm AS (
+  SELECT p.*, AI_COMPLETE('llama3.3-70b', label_prompt) AS llm_raw FROM prompts p
+)
+SELECT accession_number, ticker, company_name, element_index, element_text, chars, rule_label,
+       label_prompt, llm_raw,
+       COALESCE(REGEXP_SUBSTR(UPPER(llm_raw), 'HEADING|LEGAL|BODY'),
+                CASE rule_label WHEN 'TITLE' THEN 'HEADING'
+                                WHEN 'BOILERPLATE' THEN 'LEGAL'
+                                ELSE 'BODY' END) AS llm_label,
+       TRUE AS is_synthetic
+FROM llm;
++--------------------------------------------------+
+| status                                           |
+|--------------------------------------------------|
+| Table SYN_ELEMENTS_LABELED successfully created. |
++--------------------------------------------------+
+CREATE OR REPLACE TABLE SYN_CHUNKS_V2 AS
+WITH ctx AS (
+  SELECT l.*,
+         LAST_VALUE(IFF(llm_label = 'HEADING', element_text, NULL)) IGNORE NULLS
+           OVER (PARTITION BY accession_number ORDER BY element_index
+                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS section_title
+  FROM SYN_ELEMENTS_LABELED l
+)
+SELECT accession_number, ticker, company_name,
+       ROW_NUMBER() OVER (PARTITION BY accession_number ORDER BY element_index) - 1 AS chunk_index,
+       section_title,
+       COALESCE(section_title || ': ', '') || element_text AS chunk_text,
+       AI_EMBED('snowflake-arctic-embed-m',
+                COALESCE(section_title || ': ', '') || element_text) AS embedding,
+       TRUE AS is_synthetic
+FROM ctx
+WHERE llm_label = 'BODY'
+  AND chars >= 40;
++-------------------------------------------+
+| status                                    |
+|-------------------------------------------|
+| Table SYN_CHUNKS_V2 successfully created. |
++-------------------------------------------+
+SELECT llm_label, rule_label, COUNT(*) AS parts
+FROM SYN_ELEMENTS_LABELED GROUP BY llm_label, rule_label ORDER BY llm_label, parts DESC;
++---------------------------------+
+| LLM_LABEL | RULE_LABEL  | PARTS |
+|-----------+-------------+-------|
+| BODY      | NARRATIVE   | 4000  |
+| HEADING   | TITLE       | 946   |
+| HEADING   | NARRATIVE   | 54    |
+| LEGAL     | BOILERPLATE | 2000  |
++---------------------------------+
+SELECT (SELECT COUNT(*) FROM SYN_TRUTH)                 AS companies,
+       COUNT(DISTINCT accession_number)                 AS filings_with_pieces,
+       COUNT(*)                                         AS pieces,
+       COUNT_IF(section_title IS NOT NULL)              AS pieces_with_heading,
+       COUNT_IF(chunk_text ILIKE '%forward-looking statement%') AS legal_pieces_kept
+FROM SYN_CHUNKS_V2;
++------------------------------------------------------------------------------------+
+| COMPANIES | FILINGS_WITH_PIECES | PIECES | PIECES_WITH_HEADING | LEGAL_PIECES_KEPT |
+|-----------+---------------------+--------+---------------------+-------------------|
+| 1000      | 1000                | 4000   | 4000                | 0                 |
++------------------------------------------------------------------------------------+
+
+==================================================================
+STEP 6: SYN_QUESTIONS / SYN_RETRIEVAL_RESULTS - one question per company, search real + synthetic
+status: OK   elapsed: 89 s   finished: 2026-12-04 14:57:11
+==================================================================
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.SYNTHETIC;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| SYNTHETIC already exists, statement succeeded. |
++------------------------------------------------+
+USE SCHEMA BREACHWATCH.SYNTHETIC;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SET n_companies = 1000;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE SYN_QUESTIONS AS
+WITH q AS (
+  SELECT company_no AS q_id, ticker AS expected_ticker,
+         'Which ' || industry || ' company reported ' || attack_type || ' affecting its '
+           || affected_system || ' at its facility in ' || location || '?' AS question
+  FROM SYN_TRUTH
+)
+SELECT q_id, expected_ticker, question,
+       AI_EMBED('snowflake-arctic-embed-m',
+                'Represent this sentence for searching relevant passages: ' || question) AS q_embedding,
+       TRUE AS is_synthetic
+FROM q;
++-------------------------------------------+
+| status                                    |
+|-------------------------------------------|
+| Table SYN_QUESTIONS successfully created. |
++-------------------------------------------+
+CREATE OR REPLACE TABLE SYN_RETRIEVAL_RESULTS AS
+WITH corpus AS (
+  SELECT ticker, chunk_text, embedding, 'REAL'      AS chunk_source FROM BREACHWATCH.MARTS.FILING_CHUNKS_V2
+  UNION ALL
+  SELECT ticker, chunk_text, embedding, 'SYNTHETIC' AS chunk_source FROM SYN_CHUNKS_V2
+)
+SELECT q.q_id, q.expected_ticker, c.ticker AS retrieved_ticker, c.chunk_source, c.chunk_text,
+       VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding) AS score,
+       ROW_NUMBER() OVER (PARTITION BY q.q_id
+                          ORDER BY VECTOR_COSINE_SIMILARITY(c.embedding, q.q_embedding) DESC) AS rnk,
+       TRUE AS is_synthetic
+FROM SYN_QUESTIONS q CROSS JOIN corpus c
+QUALIFY rnk <= 5;
++---------------------------------------------------+
+| status                                            |
+|---------------------------------------------------|
+| Table SYN_RETRIEVAL_RESULTS successfully created. |
++---------------------------------------------------+
+CREATE OR REPLACE TABLE SYN_RETRIEVAL_SCORE AS
+WITH per_q AS (
+  SELECT q_id,
+         MAX(IFF(retrieved_ticker = expected_ticker, 1, 0))           AS hit,
+         MAX(IFF(retrieved_ticker = expected_ticker, 1.0 / rnk, 0))   AS rr,
+         AVG(IFF(retrieved_ticker = expected_ticker, 1, 0))           AS prec,
+         MAX(IFF(rnk = 1 AND chunk_source = 'REAL', 1, 0))            AS real_first
+  FROM SYN_RETRIEVAL_RESULTS
+  GROUP BY q_id
+)
+SELECT COUNT(*)                                                 AS questions,
+       (SELECT COUNT(*) FROM BREACHWATCH.MARTS.FILING_CHUNKS_V2) AS real_chunks,
+       (SELECT COUNT(*) FROM SYN_CHUNKS_V2)                      AS synthetic_chunks,
+       SUM(hit)                                                 AS hits_top5,
+       ROUND(AVG(hit) * 100)                                    AS hit_rate_top5_pct,
+       ROUND(AVG(rr), 2)                                        AS mrr,
+       ROUND(AVG(prec) * 100)                                   AS precision_top5_pct,
+       SUM(real_first)                                          AS real_chunk_ranked_first,
+       TRUE AS is_synthetic
+FROM per_q;
++-------------------------------------------------+
+| status                                          |
+|-------------------------------------------------|
+| Table SYN_RETRIEVAL_SCORE successfully created. |
++-------------------------------------------------+
+SELECT * EXCLUDE is_synthetic FROM SYN_RETRIEVAL_SCORE;
++----------------------------------------------------------------------------------------------------------------------------------+
+| QUESTIONS | REAL_CHUNKS | SYNTHETIC_CHUNKS | HITS_TOP5 | HIT_RATE_TOP5_PCT | MRR  | PRECISION_TOP5_PCT | REAL_CHUNK_RANKED_FIRST |
+|-----------+-------------+------------------+-----------+-------------------+------+--------------------+-------------------------|
+| 1000      | 149         | 4000             | 891       | 89                | 0.71 | 22                 | 0                       |
++----------------------------------------------------------------------------------------------------------------------------------+
+SELECT q.q_id, q.expected_ticker, q.question,
+       r.retrieved_ticker AS top1_ticker, r.chunk_source AS top1_source
+FROM SYN_QUESTIONS q
+JOIN SYN_RETRIEVAL_RESULTS r ON r.q_id = q.q_id AND r.rnk = 1
+WHERE NOT EXISTS (SELECT 1 FROM SYN_RETRIEVAL_RESULTS h
+                  WHERE h.q_id = q.q_id AND h.retrieved_ticker = q.expected_ticker)
+ORDER BY q.q_id;
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Q_ID | EXPECTED_TICKER | QUESTION                                                                                                                                                                            | TOP1_TICKER | TOP1_SOURCE |
+|------+-----------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------------+-------------|
+| 3    | SYN0003         | Which industrial manufacturing company reported theft of customer data by an unauthorized actor affecting its warehouse management system at its facility in Spokane, Washington?   | SYN0939     | SYNTHETIC   |
+| 6    | SYN0006         | Which specialty retail company reported an intrusion into its cloud hosting environment affecting its point-of-sale network at its facility in Lexington, Kentucky?                 | SYN0303     | SYNTHETIC   |
+| 20   | SYN0020         | Which specialty retail company reported a credential-stuffing attack on customer accounts affecting its customer web portal at its facility in Wichita, Kansas?                     | SYN0372     | SYNTHETIC   |
+| 39   | SYN0039         | Which consumer lending company reported unauthorized access by a former contractor affecting its warehouse management system at its facility in Lexington, Kentucky?                | SYN0831     | SYNTHETIC   |
+| 41   | SYN0041         | Which specialty retail company reported a business email compromise affecting its corporate email servers at its facility in Albuquerque, New Mexico?                               | SYN0671     | SYNTHETIC   |
+| 42   | SYN0042         | Which freight logistics company reported the compromise of a third-party software vendor affecting its point-of-sale network at its facility in Wichita, Kansas?                    | SYN0834     | SYNTHETIC   |
+| 54   | SYN0054         | Which electric utility company reported an intrusion into its cloud hosting environment affecting its order management system at its facility in Burlington, Vermont?               | SYN0558     | SYNTHETIC   |
+| 67   | SYN0067         | Which consumer lending company reported theft of customer data by an unauthorized actor affecting its billing system at its facility in Boise, Idaho?                               | SYN0683     | SYNTHETIC   |
+| 68   | SYN0068         | Which electric utility company reported a credential-stuffing attack on customer accounts affecting its corporate email servers at its facility in Dayton, Ohio?                    | SYN0156     | SYNTHETIC   |
+| 74   | SYN0074         | Which consumer lending company reported the compromise of a third-party software vendor affecting its customer web portal at its facility in Albuquerque, New Mexico?               | SYN0767     | SYNTHETIC   |
+| 97   | SYN0097         | Which specialty retail company reported a business email compromise affecting its scheduling system at its facility in Wichita, Kansas?                                             | SYN0790     | SYNTHETIC   |
+| 102  | SYN0102         | Which consumer lending company reported an intrusion into its cloud hosting environment affecting its warehouse management system at its facility in Spokane, Washington?           | SYN0718     | SYNTHETIC   |
+| 105  | SYN0105         | Which freight logistics company reported a business email compromise affecting its point-of-sale network at its facility in Lexington, Kentucky?                                    | SYN0303     | SYNTHETIC   |
+| 110  | SYN0110         | Which electric utility company reported an intrusion into its cloud hosting environment affecting its customer web portal at its facility in Tulsa, Oklahoma?                       | SYN0614     | SYNTHETIC   |
+| 113  | SYN0113         | Which health care services company reported a business email compromise affecting its corporate email servers at its facility in Spokane, Washington?                               | SYN0185     | SYNTHETIC   |
+| 145  | SYN0145         | Which electric utility company reported a business email compromise affecting its payroll platform at its facility in Dayton, Ohio?                                                 | SYN0838     | SYNTHETIC   |
+| 152  | SYN0152         | Which electric utility company reported a ransomware attack affecting its fleet telematics platform at its facility in Wichita, Kansas?                                             | SYN0278     | SYNTHETIC   |
+| 160  | SYN0160         | Which specialty retail company reported a ransomware attack affecting its scheduling system at its facility in Lexington, Kentucky?                                                 | SYN0952     | SYNTHETIC   |
+| 180  | SYN0180         | Which electric utility company reported a credential-stuffing attack on customer accounts affecting its order management system at its facility in Savannah, Georgia?               | SYN0356     | SYNTHETIC   |
+| 206  | SYN0206         | Which industrial manufacturing company reported an intrusion into its cloud hosting environment affecting its fleet telematics platform at its facility in Albuquerque, New Mexico? | SYN0998     | SYNTHETIC   |
+| 207  | SYN0207         | Which consumer lending company reported unauthorized access by a former contractor affecting its order management system at its facility in Wichita, Kansas?                        | SYN0031     | SYNTHETIC   |
+| 212  | SYN0212         | Which packaged foods company reported a credential-stuffing attack on customer accounts affecting its corporate email servers at its facility in Spokane, Washington?               | SYN0284     | SYNTHETIC   |
+| 220  | SYN0220         | Which industrial manufacturing company reported a credential-stuffing attack on customer accounts affecting its billing system at its facility in Tulsa, Oklahoma?                  | SYN0748     | SYNTHETIC   |
+| 223  | SYN0223         | Which specialty retail company reported unauthorized access by a former contractor affecting its scheduling system at its facility in Spokane, Washington?                          | SYN0286     | SYNTHETIC   |
+| 230  | SYN0230         | Which specialty retail company reported an intrusion into its cloud hosting environment affecting its corporate email servers at its facility in Burlington, Vermont?               | SYN0734     | SYNTHETIC   |
+| 235  | SYN0235         | Which consumer lending company reported theft of customer data by an unauthorized actor affecting its payroll platform at its facility in Savannah, Georgia?                        | SYN0851     | SYNTHETIC   |
+| 265  | SYN0265         | Which specialty retail company reported a business email compromise affecting its billing system at its facility in Boise, Idaho?                                                   | SYN0705     | SYNTHETIC   |
+| 268  | SYN0268         | Which packaged foods company reported a credential-stuffing attack on customer accounts affecting its scheduling system at its facility in Savannah, Georgia?                       | SYN0356     | SYNTHETIC   |
+| 273  | SYN0273         | Which freight logistics company reported a business email compromise affecting its warehouse management system at its facility in Wichita, Kansas?                                  | SYN0705     | SYNTHETIC   |
+| 282  | SYN0282         | Which packaged foods company reported the compromise of a third-party software vendor affecting its warehouse management system at its facility in Duluth, Minnesota?               | SYN0458     | SYNTHETIC   |
+| 292  | SYN0292         | Which electric utility company reported a credential-stuffing attack on customer accounts affecting its billing system at its facility in Lexington, Kentucky?                      | SYN0468     | SYNTHETIC   |
+| 326  | SYN0326         | Which consumer lending company reported an intrusion into its cloud hosting environment affecting its customer web portal at its facility in Duluth, Minnesota?                     | SYN0893     | SYNTHETIC   |
+| 342  | SYN0342         | Which specialty retail company reported an intrusion into its cloud hosting environment affecting its order management system at its facility in Boise, Idaho?                      | SYN0870     | SYNTHETIC   |
+| 343  | SYN0343         | Which freight logistics company reported unauthorized access by a former contractor affecting its payroll platform at its facility in Dayton, Ohio?                                 | SYN0497     | SYNTHETIC   |
+| 363  | SYN0363         | Which specialty retail company reported theft of customer data by an unauthorized actor affecting its warehouse management system at its facility in Tulsa, Oklahoma?               | SYN0939     | SYNTHETIC   |
+| 387  | SYN0387         | Which packaged foods company reported theft of customer data by an unauthorized actor affecting its order management system at its facility in Dayton, Ohio?                        | SYN0835     | SYNTHETIC   |
+| 395  | SYN0395         | Which industrial manufacturing company reported theft of customer data by an unauthorized actor affecting its fleet telematics platform at its facility in Burlington, Vermont?     | SYN0755     | SYNTHETIC   |
+| 411  | SYN0411         | Which electric utility company reported theft of customer data by an unauthorized actor affecting its point-of-sale network at its facility in Savannah, Georgia?                   | SYN0114     | SYNTHETIC   |
+| 416  | SYN0416         | Which industrial manufacturing company reported a ransomware attack affecting its customer web portal at its facility in Wichita, Kansas?                                           | SYN0560     | SYNTHETIC   |
+| 419  | SYN0419         | Which specialty retail company reported theft of customer data by an unauthorized actor affecting its corporate email servers at its facility in Boise, Idaho?                      | SYN0643     | SYNTHETIC   |
+| 420  | SYN0420         | Which freight logistics company reported a credential-stuffing attack on customer accounts affecting its point-of-sale network at its facility in Dayton, Ohio?                     | SYN0156     | SYNTHETIC   |
+| 439  | SYN0439         | Which electric utility company reported unauthorized access by a former contractor affecting its scheduling system at its facility in Burlington, Vermont?                          | SYN0967     | SYNTHETIC   |
+| 444  | SYN0444         | Which industrial manufacturing company reported a credential-stuffing attack on customer accounts affecting its warehouse management system at its facility in Savannah, Georgia?   | SYN0804     | SYNTHETIC   |
+| 446  | SYN0446         | Which electric utility company reported an intrusion into its cloud hosting environment affecting its corporate email servers at its facility in Lexington, Kentucky?               | SYN0842     | SYNTHETIC   |
+| 454  | SYN0454         | Which specialty retail company reported an intrusion into its cloud hosting environment affecting its billing system at its facility in Spokane, Washington?                        | SYN0058     | SYNTHETIC   |
+| 460  | SYN0460         | Which electric utility company reported a credential-stuffing attack on customer accounts affecting its payroll platform at its facility in Wichita, Kansas?                        | SYN0964     | SYNTHETIC   |
+| 469  | SYN0469         | Which freight logistics company reported malware on plant control systems affecting its payroll platform at its facility in Duluth, Minnesota?                                      | SYN0381     | SYNTHETIC   |
+| 471  | SYN0471         | Which packaged foods company reported unauthorized access by a former contractor affecting its warehouse management system at its facility in Wichita, Kansas?                      | SYN0975     | SYNTHETIC   |
+| 507  | SYN0507         | Which industrial manufacturing company reported theft of customer data by an unauthorized actor affecting its warehouse management system at its facility in Boise, Idaho?          | SYN0939     | SYNTHETIC   |
+| 531  | SYN0531         | Which specialty retail company reported theft of customer data by an unauthorized actor affecting its order management system at its facility in Spokane, Washington?               | SYN0643     | SYNTHETIC   |
+| 535  | SYN0535         | Which industrial manufacturing company reported unauthorized access by a former contractor affecting its billing system at its facility in Duluth, Minnesota?                       | SYN0031     | SYNTHETIC   |
+| 559  | SYN0559         | Which specialty retail company reported unauthorized access by a former contractor affecting its payroll platform at its facility in Wichita, Kansas?                               | SYN0856     | SYNTHETIC   |
+| 579  | SYN0579         | Which electric utility company reported theft of customer data by an unauthorized actor affecting its warehouse management system at its facility in Duluth, Minnesota?             | SYN0219     | SYNTHETIC   |
+| 580  | SYN0580         | Which specialty retail company reported a credential-stuffing attack on customer accounts affecting its billing system at its facility in Albuquerque, New Mexico?                  | SYN0052     | SYNTHETIC   |
+| 588  | SYN0588         | Which freight logistics company reported a credential-stuffing attack on customer accounts affecting its warehouse management system at its facility in Fresno, California?         | SYN0084     | SYNTHETIC   |
+| 590  | SYN0590         | Which packaged foods company reported an intrusion into its cloud hosting environment affecting its corporate email servers at its facility in Duluth, Minnesota?                   | SYN0758     | SYNTHETIC   |
+| 599  | SYN0599         | Which consumer lending company reported unauthorized access by a former contractor affecting its corporate email servers at its facility in Fresno, California?                     | SYN0445     | SYNTHETIC   |
+| 601  | SYN0601         | Which specialty retail company reported a business email compromise affecting its scheduling system at its facility in Duluth, Minnesota?                                           | SYN0678     | SYNTHETIC   |
+| 608  | SYN0608         | Which specialty retail company reported a ransomware attack affecting its corporate email servers at its facility in Spokane, Washington?                                           | SYN0993     | SYNTHETIC   |
+| 617  | SYN0617         | Which health care services company reported a business email compromise affecting its corporate email servers at its facility in Boise, Idaho?                                      | SYN0793     | SYNTHETIC   |
+| 625  | SYN0625         | Which packaged foods company reported a business email compromise affecting its billing system at its facility in Wichita, Kansas?                                                  | SYN0009     | SYNTHETIC   |
+| 627  | SYN0627         | Which consumer lending company reported theft of customer data by an unauthorized actor affecting its point-of-sale network at its facility in Tulsa, Oklahoma?                     | SYN0011     | SYNTHETIC   |
+| 628  | SYN0628         | Which electric utility company reported a credential-stuffing attack on customer accounts affecting its scheduling system at its facility in Boise, Idaho?                          | SYN0124     | SYNTHETIC   |
+| 633  | SYN0633         | Which industrial manufacturing company reported a business email compromise affecting its warehouse management system at its facility in Lexington, Kentucky?                       | SYN0705     | SYNTHETIC   |
+| 635  | SYN0635         | Which electric utility company reported theft of customer data by an unauthorized actor affecting its corporate email servers at its facility in Albuquerque, New Mexico?           | SYN0131     | SYNTHETIC   |
+| 636  | SYN0636         | Which specialty retail company reported a credential-stuffing attack on customer accounts affecting its point-of-sale network at its facility in Wichita, Kansas?                   | SYN0372     | SYNTHETIC   |
+| 649  | SYN0649         | Which electric utility company reported a business email compromise affecting its payroll platform at its facility in Tulsa, Oklahoma?                                              | SYN0793     | SYNTHETIC   |
+| 652  | SYN0652         | Which health care services company reported a credential-stuffing attack on customer accounts affecting its billing system at its facility in Spokane, Washington?                  | SYN0540     | SYNTHETIC   |
+| 664  | SYN0664         | Which specialty retail company reported a ransomware attack affecting its scheduling system at its facility in Savannah, Georgia?                                                   | SYN0048     | SYNTHETIC   |
+| 679  | SYN0679         | Which freight logistics company reported unauthorized access by a former contractor affecting its billing system at its facility in Albuquerque, New Mexico?                        | SYN0031     | SYNTHETIC   |
+| 684  | SYN0684         | Which electric utility company reported a credential-stuffing attack on customer accounts affecting its order management system at its facility in Dayton, Ohio?                    | SYN0156     | SYNTHETIC   |
+| 723  | SYN0723         | Which packaged foods company reported theft of customer data by an unauthorized actor affecting its warehouse management system at its facility in Albuquerque, New Mexico?         | SYN0107     | SYNTHETIC   |
+| 739  | SYN0739         | Which consumer lending company reported theft of customer data by an unauthorized actor affecting its payroll platform at its facility in Dayton, Ohio?                             | SYN0123     | SYNTHETIC   |
+| 770  | SYN0770         | Which freight logistics company reported the compromise of a third-party software vendor affecting its corporate email servers at its facility in Tulsa, Oklahoma?                  | SYN0077     | SYNTHETIC   |
+| 772  | SYN0772         | Which packaged foods company reported a credential-stuffing attack on customer accounts affecting its scheduling system at its facility in Dayton, Ohio?                            | SYN0156     | SYNTHETIC   |
+| 776  | SYN0776         | Which specialty retail company reported a ransomware attack affecting its customer web portal at its facility in Lexington, Kentucky?                                               | SYN0272     | SYNTHETIC   |
+| 777  | SYN0777         | Which freight logistics company reported a business email compromise affecting its warehouse management system at its facility in Duluth, Minnesota?                                | SYN0161     | SYNTHETIC   |
+| 779  | SYN0779         | Which packaged foods company reported theft of customer data by an unauthorized actor affecting its corporate email servers at its facility in Wichita, Kansas?                     | SYN0603     | SYNTHETIC   |
+| 795  | SYN0795         | Which consumer lending company reported theft of customer data by an unauthorized actor affecting its warehouse management system at its facility in Spokane, Washington?           | SYN0179     | SYNTHETIC   |
+| 796  | SYN0796         | Which electric utility company reported a credential-stuffing attack on customer accounts affecting its billing system at its facility in Savannah, Georgia?                        | SYN0356     | SYNTHETIC   |
+| 801  | SYN0801         | Which industrial manufacturing company reported a business email compromise affecting its order management system at its facility in Wichita, Kansas?                               | SYN0108     | SYNTHETIC   |
+| 812  | SYN0812         | Which freight logistics company reported a credential-stuffing attack on customer accounts affecting its customer web portal at its facility in Wichita, Kansas?                    | SYN0372     | SYNTHETIC   |
+| 829  | SYN0829         | Which industrial manufacturing company reported malware on plant control systems affecting its payroll platform at its facility in Savannah, Georgia?                               | SYN0653     | SYNTHETIC   |
+| 846  | SYN0846         | Which specialty retail company reported an intrusion into its cloud hosting environment affecting its order management system at its facility in Burlington, Vermont?               | SYN0758     | SYNTHETIC   |
+| 865  | SYN0865         | Which consumer lending company reported a business email compromise affecting its payroll platform at its facility in Duluth, Minnesota?                                            | SYN0793     | SYNTHETIC   |
+| 879  | SYN0879         | Which consumer lending company reported unauthorized access by a former contractor affecting its point-of-sale network at its facility in Burlington, Vermont?                      | SYN0725     | SYNTHETIC   |
+| 882  | SYN0882         | Which freight logistics company reported the compromise of a third-party software vendor affecting its order management system at its facility in Dayton, Ohio?                     | SYN0090     | SYNTHETIC   |
+| 891  | SYN0891         | Which packaged foods company reported theft of customer data by an unauthorized actor affecting its order management system at its facility in Tulsa, Oklahoma?                     | SYN0835     | SYNTHETIC   |
+| 895  | SYN0895         | Which specialty retail company reported unauthorized access by a former contractor affecting its billing system at its facility in Savannah, Georgia?                               | SYN0958     | SYNTHETIC   |
+| 903  | SYN0903         | Which freight logistics company reported unauthorized access by a former contractor affecting its warehouse management system at its facility in Boise, Idaho?                      | SYN0287     | SYNTHETIC   |
+| 910  | SYN0910         | Which freight logistics company reported an intrusion into its cloud hosting environment affecting its payroll platform at its facility in Albuquerque, New Mexico?                 | SYN0294     | SYNTHETIC   |
+| 913  | SYN0913         | Which industrial manufacturing company reported a business email compromise affecting its billing system at its facility in Tulsa, Oklahoma?                                        | SYN0346     | SYNTHETIC   |
+| 914  | SYN0914         | Which consumer lending company reported the compromise of a third-party software vendor affecting its corporate email servers at its facility in Boise, Idaho?                      | SYN0221     | SYNTHETIC   |
+| 915  | SYN0915         | Which electric utility company reported theft of customer data by an unauthorized actor affecting its point-of-sale network at its facility in Dayton, Ohio?                        | SYN0035     | SYNTHETIC   |
+| 919  | SYN0919         | Which packaged foods company reported unauthorized access by a former contractor affecting its payroll platform at its facility in Lexington, Kentucky?                             | SYN0055     | SYNTHETIC   |
+| 922  | SYN0922         | Which electric utility company reported the compromise of a third-party software vendor affecting its billing system at its facility in Wichita, Kansas?                            | SYN0058     | SYNTHETIC   |
+| 923  | SYN0923         | Which specialty retail company reported theft of customer data by an unauthorized actor affecting its corporate email servers at its facility in Burlington, Vermont?               | SYN0626     | SYNTHETIC   |
+| 925  | SYN0925         | Which health care services company reported malware on plant control systems affecting its scheduling system at its facility in Boise, Idaho?                                       | SYN0232     | SYNTHETIC   |
+| 929  | SYN0929         | Which electric utility company reported a business email compromise affecting its customer web portal at its facility in Fresno, California?                                        | SYN0632     | SYNTHETIC   |
+| 932  | SYN0932         | Which health care services company reported a credential-stuffing attack on customer accounts affecting its corporate email servers at its facility in Albuquerque, New Mexico?     | SYN0316     | SYNTHETIC   |
+| 937  | SYN0937         | Which specialty retail company reported a business email compromise affecting its payroll platform at its facility in Dayton, Ohio?                                                 | SYN0244     | SYNTHETIC   |
+| 943  | SYN0943         | Which electric utility company reported unauthorized access by a former contractor affecting its scheduling system at its facility in Albuquerque, New Mexico?                      | SYN0327     | SYNTHETIC   |
+| 951  | SYN0951         | Which specialty retail company reported unauthorized access by a former contractor affecting its point-of-sale network at its facility in Fresno, California?                       | SYN0159     | SYNTHETIC   |
+| 959  | SYN0959         | Which freight logistics company reported unauthorized access by a former contractor affecting its corporate email servers at its facility in Dayton, Ohio?                          | SYN0497     | SYNTHETIC   |
+| 972  | SYN0972         | Which specialty retail company reported a credential-stuffing attack on customer accounts affecting its order management system at its facility in Savannah, Georgia?               | SYN0356     | SYNTHETIC   |
+| 979  | SYN0979         | Which specialty retail company reported theft of customer data by an unauthorized actor affecting its scheduling system at its facility in Tulsa, Oklahoma?                         | SYN0286     | SYNTHETIC   |
+| 983  | SYN0983         | Which industrial manufacturing company reported unauthorized access by a former contractor affecting its customer web portal at its facility in Savannah, Georgia?                  | SYN0367     | SYNTHETIC   |
+| 987  | SYN0987         | Which freight logistics company reported theft of customer data by an unauthorized actor affecting its point-of-sale network at its facility in Albuquerque, New Mexico?            | SYN0315     | SYNTHETIC   |
+| 999  | SYN0999         | Which electric utility company reported unauthorized access by a former contractor affecting its order management system at its facility in Wichita, Kansas?                        | SYN0031     | SYNTHETIC   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+==================================================================
+STEP 7: SYN_COST - tokens actually used, and credits per company for sizing larger runs
+status: OK   elapsed: 11 s   finished: 2026-12-04 14:57:22
+==================================================================
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.SYNTHETIC;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| SYNTHETIC already exists, statement succeeded. |
++------------------------------------------------+
+USE SCHEMA BREACHWATCH.SYNTHETIC;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SET n_companies = 1000;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE SYN_COST AS
+WITH u AS (
+  SELECT 1 AS ord, 'Write filings' AS stage, 'llama3.3-70b' AS model, COUNT(*) AS calls,
+         SUM(AI_COUNT_TOKENS('ai_complete', 'llama3.3-70b', gen_prompt))   AS input_tokens,
+         SUM(AI_COUNT_TOKENS('ai_complete', 'llama3.3-70b', section_text)) AS output_tokens
+  FROM SYN_FILINGS
+  UNION ALL
+  SELECT 2, 'Extract dates', 'llama3.3-70b', COUNT(*),
+         SUM(AI_COUNT_TOKENS('ai_complete', 'llama3.3-70b', extract_prompt)),
+         SUM(AI_COUNT_TOKENS('ai_complete', 'llama3.3-70b', llm_raw::STRING))
+  FROM SYN_EXTRACTIONS
+  UNION ALL
+  SELECT 3, 'Label parts', 'llama3.3-70b', COUNT(*),
+         SUM(AI_COUNT_TOKENS('ai_complete', 'llama3.3-70b', label_prompt)),
+         SUM(AI_COUNT_TOKENS('ai_complete', 'llama3.3-70b', llm_raw::STRING))
+  FROM SYN_ELEMENTS_LABELED
+  UNION ALL
+  SELECT 4, 'Embed pieces', 'snowflake-arctic-embed-m', COUNT(*),
+         SUM(AI_COUNT_TOKENS('ai_embed', 'snowflake-arctic-embed-m', chunk_text)), 0
+  FROM SYN_CHUNKS_V2
+  UNION ALL
+  SELECT 5, 'Embed questions', 'snowflake-arctic-embed-m', COUNT(*),
+         SUM(AI_COUNT_TOKENS('ai_embed', 'snowflake-arctic-embed-m',
+             'Represent this sentence for searching relevant passages: ' || question)), 0
+  FROM SYN_QUESTIONS
+)
+SELECT u.*,
+       input_tokens + output_tokens AS tokens,
+       (input_tokens + output_tokens) / 1e6 * IFF(model = 'llama3.3-70b', 0.432, 0.03) AS ai_credits,
+       TRUE AS is_synthetic
+FROM u;
++--------------------------------------+
+| status                               |
+|--------------------------------------|
+| Table SYN_COST successfully created. |
++--------------------------------------+
+SELECT stage, model, calls, input_tokens, output_tokens, ROUND(ai_credits, 4) AS ai_credits
+FROM SYN_COST ORDER BY ord;
++------------------------------------------------------------------------------------------------+
+| STAGE           | MODEL                    | CALLS | INPUT_TOKENS | OUTPUT_TOKENS | AI_CREDITS |
+|-----------------+--------------------------+-------+--------------+---------------+------------|
+| Write filings   | llama3.3-70b             | 1000  | 309408       | 440480        | 0.3240     |
+| Extract dates   | llama3.3-70b             | 1000  | 557480       | 49894         | 0.2624     |
+| Label parts     | llama3.3-70b             | 7000  | 922244       | 85000         | 0.4351     |
+| Embed pieces    | snowflake-arctic-embed-m | 4000  | 322818       | 0             | 0.0097     |
+| Embed questions | snowflake-arctic-embed-m | 1000  | 35205        | 0             | 0.0011     |
++------------------------------------------------------------------------------------------------+
+SELECT (SELECT COUNT(*) FROM SYN_TRUTH)                              AS companies_run,
+       ROUND(SUM(ai_credits), 4)                                     AS ai_credits_this_run,
+       ROUND(SUM(ai_credits) / (SELECT COUNT(*) FROM SYN_TRUTH), 5)  AS ai_credits_per_company,
+       ROUND(SUM(ai_credits) / (SELECT COUNT(*) FROM SYN_TRUTH) * 250,  3) AS ai_credits_at_250,
+       ROUND(SUM(ai_credits) / (SELECT COUNT(*) FROM SYN_TRUTH) * 500,  3) AS ai_credits_at_500,
+       ROUND(SUM(ai_credits) / (SELECT COUNT(*) FROM SYN_TRUTH) * 1000, 3) AS ai_credits_at_1000
+FROM SYN_COST;
++---------------------------------------------------------------------------------------------------------------------------+
+| COMPANIES_RUN | AI_CREDITS_THIS_RUN | AI_CREDITS_PER_COMPANY | AI_CREDITS_AT_250 | AI_CREDITS_AT_500 | AI_CREDITS_AT_1000 |
+|---------------+---------------------+------------------------+-------------------+-------------------+--------------------|
+| 1000          | 1.0322              | 0.00103                | 0.258             | 0.516             | 1.032              |
++---------------------------------------------------------------------------------------------------------------------------+
+
+==================================================================
+STEP 8: SYN_SUMMARY - one table with the key results
+status: OK   elapsed: 5 s   finished: 2026-12-04 14:57:27
+==================================================================
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.SYNTHETIC;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| SYNTHETIC already exists, statement succeeded. |
++------------------------------------------------+
+USE SCHEMA BREACHWATCH.SYNTHETIC;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+SET n_companies = 1000;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE OR REPLACE TABLE SYN_SUMMARY AS
+SELECT ord, area, metric, result, target, TRUE AS is_synthetic FROM SYN_ACCURACY
+UNION ALL
+SELECT 30, 'Retrieval', 'Search corpus (real + synthetic pieces)',
+       real_chunks::STRING || ' real + ' || synthetic_chunks::STRING || ' synthetic', '', TRUE
+FROM SYN_RETRIEVAL_SCORE
+UNION ALL
+SELECT 31, 'Retrieval', 'Hit rate top 5 (query instruction on)',
+       hits_top5::STRING || ' of ' || questions::STRING || ' (' || hit_rate_top5_pct::STRING || '%)', 'high', TRUE
+FROM SYN_RETRIEVAL_SCORE
+UNION ALL
+SELECT 32, 'Retrieval', 'MRR', mrr::STRING, 'close to 1', TRUE FROM SYN_RETRIEVAL_SCORE
+UNION ALL
+SELECT 33, 'Retrieval', 'Precision top 5', precision_top5_pct::STRING || '%', '', TRUE FROM SYN_RETRIEVAL_SCORE
+UNION ALL
+SELECT 34, 'Retrieval', 'Questions where a REAL filing ranked first', real_chunk_ranked_first::STRING, '0', TRUE
+FROM SYN_RETRIEVAL_SCORE
+UNION ALL
+SELECT 40, 'Cost', 'AI credits used (tokens x measured rate)', ROUND(SUM(ai_credits), 4)::STRING, '', TRUE
+FROM SYN_COST;
++-----------------------------------------+
+| status                                  |
+|-----------------------------------------|
+| Table SYN_SUMMARY successfully created. |
++-----------------------------------------+
+SELECT area, metric, result, target FROM SYN_SUMMARY ORDER BY ord;
++-------------------------------------------------------------------------------------------------------+
+| AREA        | METRIC                                         | RESULT                    | TARGET     |
+|-------------+------------------------------------------------+---------------------------+------------|
+| Generation  | Synthetic filings written                      | 1000                      |            |
+| Generation  | Discovery date written in the text             | 1000 of 1000 (100%)       | all        |
+| Generation  | Materiality date written (truth: stated)       | 300 of 300 (100%)         | all        |
+| Generation  | Materiality date leaked (truth: not stated)    | 0 of 700 (0%)             | 0          |
+| Generation  | Forward-looking disclaimer present             | 1000 of 1000 (100%)       | all        |
+| Extraction  | Model reply parsed as JSON                     | 1000 of 1000 (100%)       | all        |
+| Extraction  | Discovery date exact match                     | 1000 of 1000 (100%)       | high       |
+| Extraction  | Materiality "stated" precision                 | 300 of 308 (97%)          | high       |
+| Extraction  | Materiality "stated" recall                    | 300 of 300 (100%)         | high       |
+| Extraction  | Materiality date exact (when found and stated) | 300 of 300 (100%)         | high       |
+| Extraction  | Materiality date returned though not stated    | 8                         | 0          |
+| Extraction  |   of which the date was in the text (leak)     | 0                         |            |
+| Extraction  |   of which invented by the model               | 8                         | 0          |
+| 4-day check | True late filers                               | 150 of 1000 (15%)         | ~15%       |
+| 4-day check | Late filers caught                             | 150 of 150 (100%)         | all        |
+| 4-day check | On-time filers wrongly flagged late            | 174 of 850 (20%)          | 0          |
+| 4-day check |   of which used the cover-page date fallback   | 169                       |            |
+| 4-day check | Status "Check: date after filing"              | 0                         | 0          |
+| 4-day check | Late/on-time verdict agrees with truth         | 826 of 1000 (83%)         | all        |
+| Retrieval   | Search corpus (real + synthetic pieces)        | 149 real + 4000 synthetic |            |
+| Retrieval   | Hit rate top 5 (query instruction on)          | 891 of 1000 (89%)         | high       |
+| Retrieval   | MRR                                            | 0.71                      | close to 1 |
+| Retrieval   | Precision top 5                                | 22%                       |            |
+| Retrieval   | Questions where a REAL filing ranked first     | 0                         | 0          |
+| Cost        | AI credits used (tokens x measured rate)       | 1.0322                    |            |
++-------------------------------------------------------------------------------------------------------+
+SELECT (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_TRUTH)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_FILINGS)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_EXTRACTIONS)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_TIMELINESS)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_ACCURACY)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_ELEMENTS)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_ELEMENTS_LABELED)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_CHUNKS_V2)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_QUESTIONS)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_RETRIEVAL_RESULTS)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_RETRIEVAL_SCORE)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_COST)
+     + (SELECT COUNT_IF(NOT is_synthetic) FROM SYN_SUMMARY) AS rows_not_marked_synthetic;
++---------------------------+
+| ROWS_NOT_MARKED_SYNTHETIC |
+|---------------------------|
+| 0                         |
++---------------------------+
+

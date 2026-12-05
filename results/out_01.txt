@@ -1,0 +1,139 @@
+USE ROLE ACCOUNTADMIN;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+USE WAREHOUSE COMPUTE_WH;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE DATABASE IF NOT EXISTS BREACHWATCH;
++--------------------------------------------+
+| status                                     |
+|--------------------------------------------|
+| Database BREACHWATCH successfully created. |
++--------------------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.RAW;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Schema RAW successfully created. |
++----------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.STAGING;
++--------------------------------------+
+| status                               |
+|--------------------------------------|
+| Schema STAGING successfully created. |
++--------------------------------------+
+CREATE SCHEMA IF NOT EXISTS BREACHWATCH.MARTS;
++------------------------------------+
+| status                             |
+|------------------------------------|
+| Schema MARTS successfully created. |
++------------------------------------+
+USE SCHEMA BREACHWATCH.RAW;
++----------------------------------+
+| status                           |
+|----------------------------------|
+| Statement executed successfully. |
++----------------------------------+
+CREATE STAGE IF NOT EXISTS EDGAR_STAGE
+  DIRECTORY = (ENABLE = TRUE)
+  COMMENT = 'Raw EDGAR files uploaded from the ingestion script';
++----------------------------------------------+
+| status                                       |
+|----------------------------------------------|
+| Stage area EDGAR_STAGE successfully created. |
++----------------------------------------------+
+CREATE FILE FORMAT IF NOT EXISTS JSONL_FORMAT
+  TYPE = JSON
+  STRIP_OUTER_ARRAY = FALSE;
++------------------------------------------------+
+| status                                         |
+|------------------------------------------------|
+| File format JSONL_FORMAT successfully created. |
++------------------------------------------------+
+CREATE FILE FORMAT IF NOT EXISTS WHOLE_FILE_TEXT
+  TYPE = CSV
+  FIELD_DELIMITER = NONE
+  RECORD_DELIMITER = NONE
+  FIELD_OPTIONALLY_ENCLOSED_BY = NONE
+  ESCAPE_UNENCLOSED_FIELD = NONE;
++---------------------------------------------------+
+| status                                            |
+|---------------------------------------------------|
+| File format WHOLE_FILE_TEXT successfully created. |
++---------------------------------------------------+
+CREATE TABLE IF NOT EXISTS FILINGS_METADATA (
+    record       VARIANT,
+    source_file  STRING,
+    loaded_at    TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
+);
++----------------------------------------------+
+| status                                       |
+|----------------------------------------------|
+| Table FILINGS_METADATA successfully created. |
++----------------------------------------------+
+CREATE TABLE IF NOT EXISTS FILING_DOCUMENTS (
+    accession_number  STRING,
+    raw_html          STRING,
+    source_file       STRING,
+    loaded_at         TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
+);
++----------------------------------------------+
+| status                                       |
+|----------------------------------------------|
+| Table FILING_DOCUMENTS successfully created. |
++----------------------------------------------+
+COPY INTO FILINGS_METADATA (record, source_file)
+FROM (
+    SELECT $1, METADATA$FILENAME
+    FROM @EDGAR_STAGE/metadata/
+)
+FILE_FORMAT = (FORMAT_NAME = 'JSONL_FORMAT');
++---------------------------------------+
+| status                                |
+|---------------------------------------|
+| Copy executed with 0 files processed. |
++---------------------------------------+
+COPY INTO FILING_DOCUMENTS (accession_number, raw_html, source_file)
+FROM (
+    SELECT
+        REGEXP_SUBSTR(METADATA$FILENAME, '[0-9]{10}-[0-9]{2}-[0-9]{6}'),
+        $1,
+        METADATA$FILENAME
+    FROM @EDGAR_STAGE/docs/
+)
+FILE_FORMAT = (FORMAT_NAME = 'WHOLE_FILE_TEXT')
+PATTERN = '.*\\.htm';
++---------------------------------------+
+| status                                |
+|---------------------------------------|
+| Copy executed with 0 files processed. |
++---------------------------------------+
+SELECT
+    record:accession_number::STRING  AS accession_number,
+    record:ticker::STRING            AS ticker,
+    record:company_name::STRING      AS company_name,
+    record:form_type::STRING         AS form_type,
+    record:filing_date::DATE         AS filing_date,
+    record:report_date::DATE         AS report_date
+FROM FILINGS_METADATA
+ORDER BY filing_date;
+No data
+
+SELECT m.record:accession_number::STRING AS missing_doc
+FROM FILINGS_METADATA m
+LEFT JOIN FILING_DOCUMENTS d
+  ON d.accession_number = m.record:accession_number::STRING
+WHERE d.accession_number IS NULL;
+No data
+
+SELECT accession_number, LENGTH(raw_html) AS html_chars
+FROM FILING_DOCUMENTS
+ORDER BY html_chars;
+No data
+

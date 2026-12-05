@@ -1,0 +1,62 @@
+BREACHWATCH REBUILD IN THE NEW SNOWFLAKE ACCOUNT
+================================================
+All SQL files in sql/ already use AI_COMPLETE and AI_EMBED (the new account's function names).
+Run everything from Terminal, inside this folder:   cd ~/Downloads/breachwatch_rebuild
+
+---------------------------------------------------------------
+STEP A. Do you still have the downloaded filings on your Mac?
+---------------------------------------------------------------
+find ~ -name "filings_metadata.jsonl" 2>/dev/null
+
+  * If it prints a path like /Users/neerajaakadam/SOMEWHERE/data/raw/filings_metadata.jsonl
+    -> note the folder (everything before /filings_metadata.jsonl) and go to STEP B.
+  * If it prints nothing -> download them again (about 5 minutes):
+        python3 -m pip install requests
+        export SEC_USER_AGENT="Your Name your.email@northeastern.edu"
+        python3 ingestion/edgar_ingest.py --tickers BDN BSET COR CPNG FAF HPE HZO KTCC LEE MSFT NUE PRU RVRF SAH SSB SYK UNH VFC WST WYTC
+    The files land in data/raw/ inside this folder. Use  data/raw  as the folder in STEP B.
+    (Put your real name and e-mail in that line; the SEC requires a real contact.)
+
+---------------------------------------------------------------
+STEP B. Create the database, schemas, stage and RAW tables
+---------------------------------------------------------------
+snow sql -f sql/01_snowflake_setup.sql
+
+  (It is fine if the COPY INTO lines near the end say 0 files loaded; nothing is uploaded yet.)
+
+---------------------------------------------------------------
+STEP C. Upload the filings to the stage   (replace RAWFOLDER with the folder from STEP A)
+---------------------------------------------------------------
+snow stage copy RAWFOLDER/filings_metadata.jsonl @BREACHWATCH.RAW.EDGAR_STAGE/metadata/
+snow stage copy RAWFOLDER @BREACHWATCH.RAW.EDGAR_STAGE/docs/ --recursive
+
+  Check:  snow sql -q "LIST @BREACHWATCH.RAW.EDGAR_STAGE" --format json | grep -c '.htm'
+  Expect 44.
+
+---------------------------------------------------------------
+STEP D. Run the scripts in order
+---------------------------------------------------------------
+snow sql -f sql/02_load_and_query.sql        expect 44 metadata rows, 44 documents, 20 companies
+snow sql -f sql/03_ai_layer.sql              expect Item 1.05 found in 44 of 44; takes a few minutes
+snow sql -f sql/04_dimensional_model.sql     expect DIM_COMPANY 20, FCT_FILING 44, FCT_CYBER_INCIDENT 20, 0 filings without incident
+snow sql -f sql/05_chunking_experiment.sql   expect FILING_CHUNKS_STRUCTURED built and the BEFORE/AFTER scorecard
+snow sql -f sql/06_llm_labeling.sql          about 300 AI calls, 2-5 minutes; ends with the 3-version scorecard
+snow sql -f sql/07_query_instruction.sql     expect 90 rows inserted and the 5-version scorecard; with the query instruction
+                                             fixed-size hit rate 89% / MRR 0.89, model-labelled 100% / 0.89
+for n in 1 2 3 4 5 6 7 8; do scripts/run_step.sh $n out_08.txt || break; done
+                                             runs sql/08_synthetic.sql step by step, stops at the first failure.
+                                             Size = n_companies at the top of 08 (1000: about 9 minutes, about 1.2 credits).
+                                             expect every step OK, 0 rows not marked synthetic; at 1000 about: discovery date
+                                             100%, materiality recall 100% / precision 97%, late filers caught 150 of 150,
+                                             search hit rate 89% / MRR 0.71 (AI output varies a little between runs)
+snow sql -f sql/09_synthetic_views.sql       expect V_SUMMARY with 11 rows and V_SAMPLES with one row per synthetic company
+
+  Tip: add  > out_02.txt  (etc.) to the end of a line to save the results to a file you can send.
+  If a script stops with an error, send the error. Do not re-run the whole file blindly.
+
+---------------------------------------------------------------
+STEP E. The app
+---------------------------------------------------------------
+In the NEW account's Snowsight: + > Streamlit App
+  Name BreachWatch_Demo | Database BREACHWATCH | Schema MARTS | Warehouse COMPUTE_WH
+Delete the sample code, paste app/breachwatch_app_v5.py, click Run, check all five tabs.
