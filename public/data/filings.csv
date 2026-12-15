@@ -1,0 +1,45 @@
+TICKER,COMPANY_NAME,FORM_TYPE,FILING_DATE,SOURCE_URL
+BDN,BRANDYWINE REALTY TRUST,8-K,2024-05-07,https://www.sec.gov/Archives/edgar/data/790816/000119312524133132/d824906d8k.htm
+BDN,BRANDYWINE REALTY TRUST,8-K/A,2024-05-28,https://www.sec.gov/Archives/edgar/data/790816/000119312524147625/d774339d8ka.htm
+BSET,BASSETT FURNITURE INDUSTRIES INC,8-K,2024-07-15,https://www.sec.gov/Archives/edgar/data/10329/000143774924022743/bset20240715_8k.htm
+BSET,BASSETT FURNITURE INDUSTRIES INC,8-K/A,2024-08-06,https://www.sec.gov/Archives/edgar/data/10329/000143774924024679/bset20240805_8ka.htm
+COR,"Cencora, Inc.",8-K,2024-02-27,https://www.sec.gov/Archives/edgar/data/1140859/000110465924028288/tm247267d1_8k.htm
+COR,"Cencora, Inc.",8-K/A,2024-07-31,https://www.sec.gov/Archives/edgar/data/1140859/000110465924084351/tm2420501d1_8ka.htm
+CPNG,"Coupang, Inc.",8-K,2025-12-16,https://www.sec.gov/Archives/edgar/data/1834584/000183458425000196/cpng-20251215.htm
+CPNG,"Coupang, Inc.",8-K/A,2025-12-29,https://www.sec.gov/Archives/edgar/data/1834584/000183458425000202/cpng-20251215.htm
+FAF,First American Financial Corp,8-K,2023-12-22,https://www.sec.gov/Archives/edgar/data/1472787/000095017023072513/faf-20231220.htm
+FAF,First American Financial Corp,8-K/A,2023-12-29,https://www.sec.gov/Archives/edgar/data/1472787/000095017023073848/faf-20231220.htm
+FAF,First American Financial Corp,8-K/A,2024-01-12,https://www.sec.gov/Archives/edgar/data/1472787/000095017024004247/faf-20231220.htm
+HPE,Hewlett Packard Enterprise Co,8-K,2024-01-24,https://www.sec.gov/Archives/edgar/data/1645590/000164559024000009/hpe-20240119.htm
+HZO,MARINEMAX INC,8-K,2024-03-12,https://www.sec.gov/Archives/edgar/data/1057060/000095017024030041/hzo-20240310.htm
+HZO,MARINEMAX INC,8-K/A,2024-04-01,https://www.sec.gov/Archives/edgar/data/1057060/000095017024038881/hzo-20240310.htm
+KTCC,KEY TRONIC CORP,8-K,2024-05-10,https://www.sec.gov/Archives/edgar/data/719733/000071973324000015/ktcc-20240506.htm
+KTCC,KEY TRONIC CORP,8-K/A,2024-06-14,https://www.sec.gov/Archives/edgar/data/719733/000071973324000035/ktcc-20240506.htm
+KTCC,KEY TRONIC CORP,8-K/A,2024-08-06,https://www.sec.gov/Archives/edgar/data/719733/000071973324000047/ktcc-20240506.htm
+LEE,"LEE ENTERPRISES, Inc",8-K,2025-02-18,https://www.sec.gov/Archives/edgar/data/58361/000162828025005855/lee-20250212.htm
+LEE,"LEE ENTERPRISES, Inc",8-K/A,2025-03-06,https://www.sec.gov/Archives/edgar/data/58361/000162828025010944/lee-20250212.htm
+MSFT,MICROSOFT CORP,8-K,2024-01-19,https://www.sec.gov/Archives/edgar/data/789019/000119312524011295/d708866d8k.htm
+MSFT,MICROSOFT CORP,8-K/A,2024-03-08,https://www.sec.gov/Archives/edgar/data/789019/000119312524062997/d808756d8ka.htm
+NUE,NUCOR CORP,8-K,2025-05-14,https://www.sec.gov/Archives/edgar/data/73309/000119312525119311/d795264d8k.htm
+NUE,NUCOR CORP,8-K/A,2025-06-20,https://www.sec.gov/Archives/edgar/data/73309/000119312525143135/d926586d8ka.htm
+PRU,PRUDENTIAL FINANCIAL INC,8-K,2024-02-13,https://www.sec.gov/Archives/edgar/data/1137774/000119312524033753/d770643d8k.htm
+PRU,PRUDENTIAL FINANCIAL INC,8-K/A,2024-02-21,https://www.sec.gov/Archives/edgar/data/1137774/000119312524040749/d766318d8ka.htm
+RVRF,River Financial Corp,8-K,2026-06-25,https://www.sec.gov/Archives/edgar/data/1641601/000119312526282946/ck0001641601-20260619.htm
+RVRF,River Financial Corp,8-K/A,2026-07-06,https://www.sec.gov/Archives/edgar/data/1641601/000119312526295704/ck0001641601-20260619.htm
+RVRF,River Financial Corp,8-K/A,2026-07-10,https://www.sec.gov/Archives/edgar/data/1641601/000119312526300763/ck0001641601-20260619.htm
+RVRF,River Financial Corp,8-K/A,2026-07-17,https://www.sec.gov/Archives/edgar/data/1641601/000119312526307288/ck0001641601-20260619.htm
+RVRF,River Financial Corp,8-K/A,2026-07-30,https://www.sec.gov/Archives/edgar/data/1641601/000119312526325324/ck0001641601-20260619.htm
+SAH,SONIC AUTOMOTIVE INC,8-K,2024-07-05,https://www.sec.gov/Archives/edgar/data/1043509/000104350924000060/sah-20240705.htm
+SAH,SONIC AUTOMOTIVE INC,8-K/A,2024-08-05,https://www.sec.gov/Archives/edgar/data/1043509/000104350924000063/sah-20240705.htm
+SSB,SouthState Bank Corp,8-K,2024-02-09,https://www.sec.gov/Archives/edgar/data/764038/000095010324002017/dp206600_8k.htm
+SSB,SouthState Bank Corp,8-K/A,2024-03-29,https://www.sec.gov/Archives/edgar/data/764038/000155837024004390/ssb-20240206x8ka.htm
+SYK,STRYKER CORP,8-K/A,2026-04-09,https://www.sec.gov/Archives/edgar/data/310764/000119312526149607/d112875d8ka.htm
+UNH,UNITEDHEALTH GROUP INC,8-K,2024-02-22,https://www.sec.gov/Archives/edgar/data/731766/000073176624000045/unh-20240221.htm
+UNH,UNITEDHEALTH GROUP INC,8-K/A,2024-03-08,https://www.sec.gov/Archives/edgar/data/731766/000073176624000085/unh-20240221.htm
+UNH,UNITEDHEALTH GROUP INC,8-K/A,2024-04-24,https://www.sec.gov/Archives/edgar/data/731766/000073176624000150/unh-20240221.htm
+VFC,V F CORP,8-K,2023-12-18,https://www.sec.gov/Archives/edgar/data/103379/000095012323011228/d659095d8k.htm
+VFC,V F CORP,8-K/A,2024-01-18,https://www.sec.gov/Archives/edgar/data/103379/000119312524010243/d641969d8ka.htm
+WST,WEST PHARMACEUTICAL SERVICES INC,8-K,2026-05-11,https://www.sec.gov/Archives/edgar/data/105770/000010577026000068/wst-20260507.htm
+WST,WEST PHARMACEUTICAL SERVICES INC,8-K/A,2026-05-20,https://www.sec.gov/Archives/edgar/data/105770/000010577026000077/wst-20260507.htm
+WYTC,WYTEC INTERNATIONAL INC,8-K,2025-08-29,https://www.sec.gov/Archives/edgar/data/1560143/000168316825006583/wytec_8k.htm
+WYTC,WYTEC INTERNATIONAL INC,8-K/A,2026-02-03,https://www.sec.gov/Archives/edgar/data/1560143/000168316826000732/wytec_8ka1.htm

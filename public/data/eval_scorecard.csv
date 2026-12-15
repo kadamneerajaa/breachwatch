@@ -1,0 +1,5 @@
+VERSION,Fine print in top 5 (%) ↓,Right company in top 5 (%) ↑,"Ranking score, MRR×100 ↑"
+1 Fixed-size,62,33,16
+2 Paper method,0,44,11
+3 Fixed-size + instruction,31,89,89
+4 Paper method + instruction,0,100,89

@@ -1,0 +1,21 @@
+TICKER,COMPANY,DISCOVERED,MATERIALITY_DECIDED,REPORT_DATE,FIRST_FILED,LAST_UPDATE,FILINGS,UPDATES,BUSINESS_DAYS_TO_FILE,DAYS_DISCOVERY_TO_FILING,DAYS_FIRST_TO_LAST_FILING,DATE_SOURCE,STATUS,EVIDENCE
+BDN,BRANDYWINE REALTY TRUST,2024-05-01,,2024-05-01,2024-05-07,2024-05-28,2,1,4,6,21,Fallback: report date,On time,
+BSET,BASSETT FURNITURE INDUSTRIES INC,2024-07-10,,2024-07-15,2024-07-15,2024-08-06,2,1,0,5,22,Fallback: report date,On time,
+COR,"Cencora, Inc.",2024-02-21,,2024-02-21,2024-02-27,2024-07-31,2,1,4,6,155,Fallback: report date,On time,
+CPNG,"Coupang, Inc.",2025-11-18,,2025-12-15,2025-12-16,2025-12-29,2,1,1,28,13,Fallback: report date,On time,
+FAF,First American Financial Corp,,,2023-12-20,2023-12-22,2024-01-12,3,2,2,,21,Fallback: report date,On time,
+HPE,Hewlett Packard Enterprise Co,2023-12-12,,2024-01-19,2024-01-24,2024-01-24,1,0,3,43,0,Fallback: report date,On time,
+HZO,MARINEMAX INC,2024-03-10,,2024-03-10,2024-03-12,2024-04-01,2,1,2,2,20,Fallback: report date,On time,
+KTCC,KEY TRONIC CORP,2024-05-06,,2024-05-06,2024-05-10,2024-08-06,3,2,4,4,88,Fallback: report date,On time,
+LEE,"LEE ENTERPRISES, Inc",2025-02-03,,2025-02-12,2025-02-18,2025-03-06,2,1,3,15,16,Fallback: report date,On time,
+MSFT,MICROSOFT CORP,2024-01-12,,2024-01-17,2024-01-19,2024-03-08,2,1,2,7,49,Fallback: report date,On time,
+NUE,NUCOR CORP,,,2025-05-13,2025-05-14,2025-06-20,2,1,1,,37,Fallback: report date,On time,
+PRU,PRUDENTIAL FINANCIAL INC,2024-02-05,,2024-02-12,2024-02-13,2024-02-21,2,1,1,8,8,Fallback: report date,On time,"As of the date of this Report, the Company has not determined the incident is reasonably likely to materially impact the Company s financial condition or results of operations."
+RVRF,River Financial Corp,2026-06-19,,2026-06-19,2026-06-25,2026-07-30,5,4,4,6,35,Fallback: report date,On time,
+SAH,SONIC AUTOMOTIVE INC,2024-06-19,,2024-07-05,2024-07-05,2024-08-05,2,1,0,16,31,Fallback: report date,On time,
+SSB,SouthState Bank Corp,2024-02-06,,2024-02-06,2024-02-09,2024-03-29,2,1,3,3,49,Fallback: report date,On time,
+SYK,STRYKER CORP,2026-03-11,,2026-03-11,2026-04-09,2026-04-09,1,1,21,29,0,Fallback: report date,Original 8-K not in data,
+UNH,UNITEDHEALTH GROUP INC,2024-02-21,,2024-02-21,2024-02-22,2024-04-24,3,2,1,1,62,Fallback: report date,On time,
+VFC,V F CORP,2023-12-13,,2023-12-15,2023-12-18,2024-01-18,2,1,1,5,31,Fallback: report date,On time,
+WST,WEST PHARMACEUTICAL SERVICES INC,2026-05-04,2026-05-07,2026-05-07,2026-05-11,2026-05-20,2,1,2,7,9,Stated in filing,On time,"On May 7, 2026, West Pharmaceutical Services, Inc. (the Company ) determined that the Company has experienced a material cybersecurity attack"
+WYTC,WYTEC INTERNATIONAL INC,2025-08-25,,2025-08-25,2025-08-29,2026-02-03,2,1,4,4,158,Fallback: report date,On time,

@@ -1,0 +1,275 @@
+{
+  "model": "llama3.3-70b",
+  "examples": [
+    {
+      "question": "Which companies said the incident disrupted their operations, and how?",
+      "answer": "The following companies said the incident disrupted their operations: \n\n- KEY TRONIC CORP [1] halted domestic and Mexico operations for approximately two weeks and took another two weeks for these locations to return to near capacity after production was restarted.\n- BASSETT FURNITURE INDUSTRIES INC [2] had its manufacturing facilities shut down, and its ability to fulfill orders was impacted, although its retail stores and e-commerce platform remained open. \n- BASSETT FURNITURE INDUSTRIES INC [3] experienced disruption to certain operations, including interrupted manufacturing and delayed order fulfillment, but has since resumed retail order fulfillment and caught up on delayed wholesale orders.\n- UNITEDHEALTH GROUP INC [4] is working to restore systems and resume normal operations but cannot estimate the duration or extent of the disruption.\n- V F CORP [5] is experiencing operational disruptions, including impacted ability to fulfill orders, although its retail stores are open and consumers can place orders on most brand e-commerce sites.\n- WEST PHARMACEUTICAL SERVICES INC [6] has had its business operations temporarily disrupted globally, but has restored core enterprise systems and restarted critical processes at some sites.",
+      "sources": [
+        {
+          "COMPANY": "KEY TRONIC CORP",
+          "FORM": "8-K/A",
+          "FILED": "2024-08-06",
+          "FINE_PRINT": "",
+          "TEXT": "ITEM 1.05 MATERIAL CYBERSECURITY INCIDENTS: As a precautionary measure, the Company halted domestic and Mexico operations for approximately two weeks during remediation efforts. After production was restarted, these locations returned to near capacity approximately another two weeks later. Other international operations continued production without material disruption from the cybersecurity incident. During the disruption of business, the Company continued to pay wages in accordance with statutory requirements. The Company also deployed new IT-related infrastructure and engaged cyber security experts to remediate the incident. The Company s operations and corporate functions were restored in mid-June, and we believe that the unauthorized third party no longer has access to the Company s IT systems.",
+          "SCORE": 0.352
+        },
+        {
+          "COMPANY": "BASSETT FURNITURE INDUSTRIES INC",
+          "FORM": "8-K",
+          "FILED": "2024-07-15",
+          "FINE_PRINT": "",
+          "TEXT": "Material Cybersecurity Incidents.: On July 10, 2024, Bassett Furniture Industries, Incorporated (the Company ) detected unauthorized occurrences on a portion of its information technology (IT) systems. Upon detecting the unauthorized occurrences, the Company immediately began taking steps to contain, assess and remediate the incident, including beginning an investigation, activating its incident response plan, and shutting down some systems. The threat actor disrupted the Company s business operations by encrypting some data files. As a result of the Company s containment measures, which included shutting down some systems, the Company has not been, and, as of the date of this Report is not operating its manufacturing facilities. The Company s retail stores and e-commerce platform are open, and customers are able to place orders and purchase available merchandise; however, the Company s ability to fulfill orders is currently impacted. The Company is working to bring the impacted portions of its IT systems back online and implement workarounds for certain offline operations with the aim of reducing disruption to its ability to serve its retail, e-commerce and wholesale customers. At this time, the Company does not believe personal information from consumers was compromised. The Company continues to work diligently to respond to and mitigate the impact from the incident.",
+          "SCORE": 0.35
+        },
+        {
+          "COMPANY": "BASSETT FURNITURE INDUSTRIES INC",
+          "FORM": "8-K/A",
+          "FILED": "2024-08-06",
+          "FINE_PRINT": "",
+          "TEXT": "Material Cybersecurity Incidents.: As of the date of this Amendment, Bassett-operated retail stores, e-commerce site, manufacturing facilities and distribution centers are operating. After Bassett shut down some of its systems, Bassett experienced disruption to certain of its operations, including interrupted manufacturing at Bassett s domestic plants and delayed order fulfillment for its retail network and delay of some wholesale shipments. Since the filing of the Original Report, Bassett resumed retail order fulfillment and caught up on fulfilling wholesale orders that were delayed as a result of the cyber incident.",
+          "SCORE": 0.347
+        },
+        {
+          "COMPANY": "UNITEDHEALTH GROUP INC",
+          "FORM": "8-K",
+          "FILED": "2024-02-22",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05. Material Cybersecurity Incidents.: The Company is working diligently to restore those systems and resume normal operations as soon as possible, but cannot estimate the duration or extent of the disruption at this time. The Company has retained leading security experts, is working with law enforcement and notified customers, clients and certain government agencies. At this time, the Company believes the network interruption is specific to Change Healthcare systems, and all other systems across the Company are operational.",
+          "SCORE": 0.346
+        },
+        {
+          "COMPANY": "V F CORP",
+          "FORM": "8-K",
+          "FILED": "2023-12-18",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: On December 13, 2023, VF Corporation ( VF or the Company ) detected unauthorized occurrences on a portion of its information technology (IT) systems. Upon detecting the unauthorized occurrences, the Company immediately began taking steps to contain, assess and remediate the incident, including beginning an investigation with leading external cybersecurity experts, activating its incident response plan, and shutting down some systems. The threat actor disrupted the Company s business operations by encrypting some IT systems, and stole data from the Company, including personal data. The Company is working to bring the impacted portions of its IT systems back online and implement workarounds for certain offline operations with the aim of reducing disruption to its ability to serve its retail and brand e-commerce consumers and wholesale customers. VF-operated retail stores globally are open, and consumers can purchase available merchandise, but VF is experiencing certain operational disruptions. Consumers are able to place orders on most of the brand e-commerce sites globally, however, the Company s ability to fulfill orders is currently impacted. The Company, along with its external cybersecurity experts, continues to work diligently to respond to and mitigate the impact from the incident, and has notified and is cooperating with federal law enforcement.",
+          "SCORE": 0.34
+        },
+        {
+          "COMPANY": "WEST PHARMACEUTICAL SERVICES INC",
+          "FORM": "8-K",
+          "FILED": "2026-05-11",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: The incident and the Company s proactive response have temporarily disrupted the Company s business operations globally. While the Company has restored its core enterprise systems, and critical processes for shipping, receiving, and manufacturing have restarted at some sites with restoration of the remaining sites in process, the timeline for a complete restoration has not yet been finalized.",
+          "SCORE": 0.331
+        }
+      ]
+    },
+    {
+      "question": "Which companies said a nation-state actor was behind the attack?",
+      "answer": "The following companies said a nation-state actor was behind the attack: \n- MICROSOFT CORP [1]\n- Hewlett Packard Enterprise Co [2]\n- UNITEDHEALTH GROUP INC [3]",
+      "sources": [
+        {
+          "COMPANY": "MICROSOFT CORP",
+          "FORM": "8-K/A",
+          "FILED": "2024-03-08",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05. Material Cybersecurity Incidents: As disclosed in the Original Filing, the Company detected that beginning in late November 2023, a nation-state threat actor had gained access to and exfiltrated information from a very small percentage of employee email accounts including members of our senior leadership team and employees in our cybersecurity, legal, and other functions. Since the date of the Original Filing, the Company has determined that the threat actor used and continues to use information it obtained to gain, or attempt to gain, unauthorized access to some of the Company s source code repositories and internal systems. The threat actor s ongoing attack is characterized by a sustained, significant commitment of the threat actor s resources, coordination, and focus. Our active investigations of the threat actor s activities are ongoing, findings of our investigations will continue to evolve, and further unauthorized access may occur.",
+          "SCORE": 0.318
+        },
+        {
+          "COMPANY": "Hewlett Packard Enterprise Co",
+          "FORM": "8-K",
+          "FILED": "2024-01-24",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents: On December 12, 2023, Hewlett Packard Enterprise Company (the Company, HPE, or we ) was notified that a suspected nation-state actor, believed to be the threat actor Midnight Blizzard, the state-sponsored actor also known as Cozy Bear, had gained unauthorized access to HPE s cloud-based email environment. The Company, with assistance from external cybersecurity experts, immediately activated our response process to investigate, contain, and remediate the incident, eradicating the activity. Based on our investigation, we now believe that the threat actor accessed and exfiltrated data beginning in May 2023 from a small percentage of HPE mailboxes belonging to individuals in our cybersecurity, go-to-market, business segments, and other functions.",
+          "SCORE": 0.302
+        },
+        {
+          "COMPANY": "UNITEDHEALTH GROUP INC",
+          "FORM": "8-K",
+          "FILED": "2024-02-22",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05. Material Cybersecurity Incidents.: On February 21, 2024, UnitedHealth Group (the Company ) identified a suspected nation-state associated cyber security threat actor had gained access to some of the Change Healthcare information technology systems. Immediately upon detection of this outside threat, the Company proactively isolated the impacted systems from other connecting systems in the interest of protecting our partners and patients, to contain, assess and remediate the incident.",
+          "SCORE": 0.286
+        },
+        {
+          "COMPANY": "NUCOR CORP",
+          "FORM": "8-K/A",
+          "FILED": "2025-06-20",
+          "FINE_PRINT": "",
+          "TEXT": "Material Cybersecurity Incidents.: the affected production operations, and access to necessary affected information technology applications, have been restored, and the Company believes that the threat actor no longer has access to the Company s information technology systems. As part of its remediation efforts, the Company worked with its outside cybersecurity experts to further reinforce its information technology systems and to prevent future unauthorized access.",
+          "SCORE": 0.275
+        },
+        {
+          "COMPANY": "PRUDENTIAL FINANCIAL INC",
+          "FORM": "8-K",
+          "FILED": "2024-02-13",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: On February 5, 2024, Prudential Financial, Inc. (the Company or we ) detected that, beginning February 4, 2024, a threat actor had gained unauthorized access to certain of our systems. With assistance from external cybersecurity experts, we immediately activated our cybersecurity incident response process to investigate, contain, and remediate the incident. As of the date of this Report, we believe that the threat actor, who we suspect to be a cybercrime group, accessed Company administrative and user data from certain information technology systems and a small percentage of Company user accounts associated with employees and contractors.",
+          "SCORE": 0.268
+        },
+        {
+          "COMPANY": "PRUDENTIAL FINANCIAL INC",
+          "FORM": "8-K/A",
+          "FILED": "2024-02-21",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: As disclosed in the Original Report, on February 5, 2024, we detected that, beginning February 4, 2024, a threat actor had gained unauthorized access to certain of our systems. With assistance from external cybersecurity experts, we immediately activated our cybersecurity incident response process to investigate, contain, and remediate the incident. As of the date of this Report, we believe the threat actor is a cybercrime group, and our investigation has identified that the group accessed and exfiltrated from a platform limited data that includes some client information and personally identifiable information. The threat actor also accessed and exfiltrated Company administrative and user data from certain information technology systems and accessed a small percentage of Company user accounts associated with employees and contractors. We reported this matter to relevant law enforcement and have been informing regulatory authorities.",
+          "SCORE": 0.268
+        }
+      ]
+    },
+    {
+      "question": "Did any company say customer data was stolen?",
+      "answer": "Yes, the following companies said customer data was stolen: \n\n- V F CORP [1] stated that the threat actor stole personal data of approximately 35.5 million individual consumers.\n- Coupang, Inc. [2] determined that a former employee may have obtained the name, phone number, delivery address, and email address associated with up to 33 million customer accounts.\n- MARINEMAX INC [3] found that a cybercrime organization exfiltrated limited data that includes some customer and employee information, including personally identifiable information.\n- Cencora, Inc. [6] disclosed that data from its information systems had been exfiltrated, some of which may contain personal information.",
+      "sources": [
+        {
+          "COMPANY": "V F CORP",
+          "FORM": "8-K/A",
+          "FILED": "2024-01-18",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: Based on VF s preliminary analysis from its ongoing investigation, VF currently estimates that the threat actor stole personal data of approximately 35.5 million individual consumers. However, VF does not collect or retain in its IT systems any consumer social security numbers, bank account information or payment card information as part of its direct-to-consumer practices, and, while the investigation remains ongoing, VF has not detected any evidence to date that any consumer passwords were acquired by the threat actor.",
+          "SCORE": 0.326
+        },
+        {
+          "COMPANY": "Coupang, Inc.",
+          "FORM": "8-K",
+          "FILED": "2025-12-16",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05. Material Cybersecurity Incidents.: Based on investigative findings, Coupang has determined that a former employee may have obtained the name, phone number, delivery address, and email address associated with up to 33 million customer accounts, and certain order histories for a subset of the impacted acc ounts. To Coupang s knowledge, the former employee has not publicly disclosed the obtained data. N o Coupang customers banking information, payment card information, or login credentials were obtained or otherwise compromised in the Incident. Coupang is continuing its investigation and has engaged external forensic experts to assist with the investigation. Korean regulators have initiated investigations with which Coupang is fully cooperating. While one or more Korean regulators will potentially impose financial penalties, at this time we cannot reasonably estimate any amount of losses or range of losses that may result from such penalties.",
+          "SCORE": 0.304
+        },
+        {
+          "COMPANY": "MARINEMAX INC",
+          "FORM": "8-K/A",
+          "FILED": "2024-04-01",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents: The Company continues to investigate the extent of the Incident with the assistance of external cybersecurity experts. The Company has determined that a cybercrime organization accessed a limited portion of our information environment associated with our retail business. As of the date of this filing, our ongoing investigation has identified that this organization exfiltrated limited data from this environment that includes some customer and employee information, including personally identifiable information. The Company intends to provide appropriate notifications to potentially affected parties and to regulatory agencies as required by federal and state law. The Company also has notified law enforcement authorities.",
+          "SCORE": 0.274
+        },
+        {
+          "COMPANY": "Coupang, Inc.",
+          "FORM": "8-K",
+          "FILED": "2025-12-16",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05. Material Cybersecurity Incidents.: On November 18, 2025, Coupang Corp. ( Coupang Corp. ), a wholly-owned Korean subsidiary of Coupang, Inc. (Coupang Corp., together with Coupang, Inc. ( Coupang, Inc., our, or we ) and its subsidiaries and affiliates, Coupang, ), became aware of a cybersecurity incident involving unauthorized access to customer accounts (the Incident ). Upon discovery, Coupang activated its incident response processes, disabled the threat actor s unauthorized access, reported the Incident to the relevant Korean regulatory and law enforcement authorities, and warned customers whose data was potentially accessed.",
+          "SCORE": 0.268
+        },
+        {
+          "COMPANY": "Coupang, Inc.",
+          "FORM": "8-K/A",
+          "FILED": "2025-12-29",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05. Material Cybersecurity Incidents.: On December 24, 2025 (PST) and December 28, 2025 (PST), Coupang Corp., a wholly-owned Korean subsidiary ( Coupang Corp. ) of Coupang, Inc. ( Coupang, Inc., our, or we ) (Coupang Corp., together with Coupang, Inc. and its subsidiaries and affiliates, Coupang, ), issued updates (collectively, the Updates ) on the cybersecurity incident (the Incident ) disclosed in the Current Report on Form 8-K filed by Coupang, Inc. with the U.S. Securities and Exchange Commission (the SEC ) on December 16, 2025. The Updates provided, in part, that the perpetrator of the Incident has been identified, is cooperating with Coupang and investigators, and has turned over all devices used in the Incident . Further, the investigation to date indicates that while approximately 33 million accounts were accessed, the perpetrator only saved limited data from approximately 3,000 customer accounts, and such customer data has been deleted without having been shared with a third party. In addition, Coupang Corp. announced a customer compensation program to issue approximately 1.685 trillion won (approximately $ 1.2 billion) worth of vouchers, starting January 15, 2026, to customers who were notified of the Incident at the end of November 2025 that may be applied towards future Coupang purchases. These vouchers will be reflected as reductions to the selling price and revenue recognized on each corresponding transaction.",
+          "SCORE": 0.26
+        },
+        {
+          "COMPANY": "Cencora, Inc.",
+          "FORM": "8-K/A",
+          "FILED": "2024-07-31",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: In the Original Report the Company disclosed that it learned, on February 21, 2024, that data from its information systems had been exfiltrated, some of which may contain personal information. Upon initial detection of the unauthorized activity, the Company immediately took containment steps and commenced an investigation with the assistance of law enforcement, cybersecurity experts and external counsel.",
+          "SCORE": 0.257
+        }
+      ]
+    },
+    {
+      "question": "Which companies said they notified law enforcement?",
+      "answer": "The following companies said they notified law enforcement: \n- Hewlett Packard Enterprise Co [1]\n- LEE ENTERPRISES, Inc [2]\n- MARINEMAX INC [5]\n- V F CORP [6]\n- Cencora, Inc. worked with law enforcement [4], but it is not clear if they notified them, however, in [4] it is stated that the company \"commenced an investigation with the assistance of law enforcement\", which implies notification.",
+      "sources": [
+        {
+          "COMPANY": "Hewlett Packard Enterprise Co",
+          "FORM": "8-K",
+          "FILED": "2024-01-24",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents: We have notified and are cooperating with law enforcement and are also assessing our regulatory notification obligations, and we will make notifications as appropriate based on our investigation findings. As of the date of this filing, the incident has not had a material impact on the Company s operations, and the Company has not determined the incident is reasonably likely to materially impact the Company s financial condition or results of operations.",
+          "SCORE": 0.31
+        },
+        {
+          "COMPANY": "LEE ENTERPRISES, Inc",
+          "FORM": "8-K",
+          "FILED": "2025-02-18",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incident.: In coordination with legal counsel, the Company has notified the relevant law enforcement about the matter, and will notify relevant federal and state regulatory bodies, and applicable consumer protection agencies, as necessary.",
+          "SCORE": 0.298
+        },
+        {
+          "COMPANY": "Cencora, Inc.",
+          "FORM": "8-K/A",
+          "FILED": "2024-07-31",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: For PII and PHI discovered in the Data to date, the Company has provided required notifications to potentially affected parties and individuals as well as regulatory agencies. The Company continues to review the Data and it intends to provide any additional required notifications to affected and potentially affected parties and appropriate regulatory agencies. The Company has no evidence that any of the Data has been or will be publicly disclosed.",
+          "SCORE": 0.278
+        },
+        {
+          "COMPANY": "Cencora, Inc.",
+          "FORM": "8-K/A",
+          "FILED": "2024-07-31",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: In the Original Report the Company disclosed that it learned, on February 21, 2024, that data from its information systems had been exfiltrated, some of which may contain personal information. Upon initial detection of the unauthorized activity, the Company immediately took containment steps and commenced an investigation with the assistance of law enforcement, cybersecurity experts and external counsel.",
+          "SCORE": 0.275
+        },
+        {
+          "COMPANY": "MARINEMAX INC",
+          "FORM": "8-K/A",
+          "FILED": "2024-04-01",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents: The Company continues to investigate the extent of the Incident with the assistance of external cybersecurity experts. The Company has determined that a cybercrime organization accessed a limited portion of our information environment associated with our retail business. As of the date of this filing, our ongoing investigation has identified that this organization exfiltrated limited data from this environment that includes some customer and employee information, including personally identifiable information. The Company intends to provide appropriate notifications to potentially affected parties and to regulatory agencies as required by federal and state law. The Company also has notified law enforcement authorities.",
+          "SCORE": 0.272
+        },
+        {
+          "COMPANY": "V F CORP",
+          "FORM": "8-K",
+          "FILED": "2023-12-18",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents.: On December 13, 2023, VF Corporation ( VF or the Company ) detected unauthorized occurrences on a portion of its information technology (IT) systems. Upon detecting the unauthorized occurrences, the Company immediately began taking steps to contain, assess and remediate the incident, including beginning an investigation with leading external cybersecurity experts, activating its incident response plan, and shutting down some systems. The threat actor disrupted the Company s business operations by encrypting some IT systems, and stole data from the Company, including personal data. The Company is working to bring the impacted portions of its IT systems back online and implement workarounds for certain offline operations with the aim of reducing disruption to its ability to serve its retail and brand e-commerce consumers and wholesale customers. VF-operated retail stores globally are open, and consumers can purchase available merchandise, but VF is experiencing certain operational disruptions. Consumers are able to place orders on most of the brand e-commerce sites globally, however, the Company s ability to fulfill orders is currently impacted. The Company, along with its external cybersecurity experts, continues to work diligently to respond to and mitigate the impact from the incident, and has notified and is cooperating with federal law enforcement.",
+          "SCORE": 0.271
+        }
+      ]
+    },
+    {
+      "question": "Which companies said the incident was not expected to have a material impact on their finances?",
+      "answer": "The following companies said the incident was not expected to have a material impact on their finances: \n- SouthState Bank Corp [1]\n- BRANDYWINE REALTY TRUST [4]",
+      "sources": [
+        {
+          "COMPANY": "SouthState Bank Corp",
+          "FORM": "8-K/A",
+          "FILED": "2024-03-29",
+          "FINE_PRINT": "",
+          "TEXT": "Material Cybersecurity Incidents.: While the cybersecurity incident had a significant impact on certain of SouthState s business processes, as of the date of this filing, it has not had a material impact on SouthState s overall financial condition or results of operations, and SouthState has determined that the incident is not reasonably likely to have a material impact on its financial conditions or results of operations.",
+          "SCORE": 0.395
+        },
+        {
+          "COMPANY": "SONIC AUTOMOTIVE INC",
+          "FORM": "8-K",
+          "FILED": "2024-07-05",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05. Material Cybersecurity Incidents.: Since the onset of the Incident, the Company has closely monitored the effect of the Incident on its business, financial condition and results of operations. While the full impact of the Incident on the Company and its results of operations and financial condition are not presently ascertainable, based on the information available to the Company on the date hereof, the Company concluded that the Incident is reasonably likely to have a material impact on the Company s results of operation for the second fiscal quarter ended June 30, 2024 due to, among other thing, a slower rate of vehicle sales during the period since June 19, 2024 due to the impact of the Incident on the Affected Systems. As a result, the Company expects that its earnings for the second fiscal quarter ended June 30, 2024 will be adversely impacted by the Incident. As of the date hereof, the Company has not yet determined whether the Incident has otherwise had or is otherwise reasonably likely to have a material impact on the Company and its financial condition.",
+          "SCORE": 0.392
+        },
+        {
+          "COMPANY": "STRYKER CORP",
+          "FORM": "8-K/A",
+          "FILED": "2026-04-09",
+          "FINE_PRINT": "",
+          "TEXT": "Material Cybersecurity Incidents.: Based on the information currently available to the Company, and assessment of both quantitative and qualitative factors that emerged in the weeks following the incident, the Company has determined that the incident had a material impact on its operations, with resulting impact to the Company s financial results for the first quarter of 2026. In reaching this determination, the Company considered factors including the scope and duration of the operational disruption, the systems affected and the potential for customer, regulatory and other impacts.",
+          "SCORE": 0.383
+        },
+        {
+          "COMPANY": "BRANDYWINE REALTY TRUST",
+          "FORM": "8-K",
+          "FILED": "2024-05-07",
+          "FINE_PRINT": "",
+          "TEXT": "Material Cybersecurity Incidents.: As the investigation of the incident is ongoing, the full scope, nature and impact of the incident are not yet known. The Company s real estate operations have continued throughout this matter in all material respects and, as of the date of this filing, the incident has not otherwise had a material impact on the Company s operations. As of the date of this filing, the Company does not believe the incident is reasonably likely to materially impact the Company s financial condition or results of operations.",
+          "SCORE": 0.381
+        },
+        {
+          "COMPANY": "MARINEMAX INC",
+          "FORM": "8-K/A",
+          "FILED": "2024-04-01",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05 Material Cybersecurity Incidents: The Company has incurred, and may continue to incur, certain expenses related to its response to this Incident. Further, the Company remains subject to risks and uncertainties as a result of the Incident. While the Company is continuing to evaluate the full scope and impact of the Incident, as of the date of this filing, the Incident has not had a material impact on the Company s operations, and the Company is still in the process of determining whether the Incident is reasonably likely to materially impact the Company s financial condition or results of operations.",
+          "SCORE": 0.374
+        },
+        {
+          "COMPANY": "SONIC AUTOMOTIVE INC",
+          "FORM": "8-K/A",
+          "FILED": "2024-08-05",
+          "FINE_PRINT": "",
+          "TEXT": "Item 1.05. Material Cybersecurity Incidents.: The Company has concluded that the Incident had a material impact on the Company s business during and results of operations for the second fiscal quarter ended June 30, 2024 ( Q2 ). The Company s GAAP earnings per diluted share for Q2 were $1.18, and the Company estimates that the Incident adversely affected its GAAP earnings per diluted share for Q2 by approximately $0.64 without taking into account any potential recoveries related to the Incident and after factoring in estimated lost income and expenses attributable to the Incident.",
+          "SCORE": 0.369
+        }
+      ]
+    }
+  ]
+}
