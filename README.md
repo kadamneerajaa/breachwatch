@@ -2,8 +2,7 @@
 
 Did public companies report their cyberattacks to the SEC on time, and what do their reports leave out?
 
-DAMG 6300: Gen AI with LLMs in Data Engineering, Fall 2026 · Group 2: Neerajaa Kadam, Hiteshi Kawadia, Krishi Parekh
-
+**Live app:** https://breachwatch.streamlit.app/ (a snapshot of the Snowflake app; the AI answers and searches are saved results from the live Cortex version)
 ## Overview
 
 Since December 18, 2023, US public companies must disclose a material cybersecurity incident on Form 8-K, Item 1.05, within four business days of deciding the incident is material. The clock starts at that decision, not at discovery, and most filings never state when the decision was made.
